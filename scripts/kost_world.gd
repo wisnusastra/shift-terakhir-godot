@@ -1,0 +1,358 @@
+class_name KostWorld
+extends Node3D
+
+var world_env: WorldEnvironment
+var room_light: OmniLight3D
+var desk_lamp: OmniLight3D
+var bath_light: OmniLight3D
+var corridor_light_1: OmniLight3D
+var corridor_light_2: OmniLight3D
+var balcony_street_light: OmniLight3D
+var rescue_light: OmniLight3D
+
+# Smooth doors
+var room_door_pivot: Node3D
+var bath_door_pivot: Node3D
+var balcony_door_pivot: Node3D
+var _room_door_deg := 0.0
+var _bath_door_deg := 0.0
+var _balcony_door_deg := 0.0
+
+# Gameplay props
+var laptop_node: Node3D
+var food_hallway_node: Node3D
+var food_desk_node: Node3D
+var wardrobe_node: Node3D
+var bed_node: Node3D
+
+# Live 3D Peephole SubViewport camera looking down the creepy corridor
+var peephole_vp: SubViewport
+var peephole_texture: ViewportTexture
+var peephole_cam: Camera3D
+
+var hiding_spots: Array[Dictionary] = []
+var _flicker_timer := 0.0
+
+
+func _ready() -> void:
+	_build_environment()
+	_build_architecture()
+	_build_props()
+	_build_lighting()
+	_build_peephole()
+	_setup_hiding_spots()
+
+
+func _build_environment() -> void:
+	world_env = WorldEnvironment.new()
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.015, 0.018, 0.026)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.11, 0.11, 0.14)
+	env.ambient_light_energy = 0.30
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.12
+	env.glow_enabled = true
+	env.glow_intensity = 0.62
+	env.glow_strength = 0.90
+	env.glow_bloom = 0.20
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(0.03, 0.035, 0.045)
+	env.fog_density = 0.055
+	world_env.environment = env
+	add_child(world_env)
+
+
+func _build_architecture() -> void:
+	var wood_floor := AssetFactory.make_pbr_material("kost_floor_wood", Vector3(4.5, 4.5, 1.0), 0.48, 0.06)
+	var tile_floor := AssetFactory.make_pbr_material("floor_tile", Vector3(3.5, 3.5, 1.0), 0.42, 0.08)
+	var wall_mat := AssetFactory.make_pbr_material("kost_wall", Vector3(3.0, 1.0, 1.0), 0.90)
+	var ceil_mat := AssetFactory.make_pbr_material("ceiling_grid", Vector3(4.0, 4.0, 1.0), 0.95)
+	var door_mat := AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.58, 0.06)
+	var dark_wood := AssetFactory.make_solid_material(Color(0.20, 0.14, 0.10), 0.65)
+	var glass_mat := ShaderMaterial.new()
+	glass_mat.shader = load("res://shaders/rain_glass.gdshader")
+
+	# Room 304 floor (X in [-3..3], Z in [-2.5..2.5]) + Bathroom (X in [3..5.2], Z in [-0.2..2.5])
+	AssetFactory.make_box_collider(self, Vector3(6.2, 0.2, 5.2), Vector3(0.0, -0.1, 0.0), wood_floor, true, false)
+	AssetFactory.make_box_collider(self, Vector3(2.4, 0.2, 2.9), Vector3(4.1, -0.1, 1.15), tile_floor, true, false)
+	# Corridor 301-304 outside room door (Z in [2.5..4.7], X in [-7.5..5.2])
+	AssetFactory.make_box_collider(self, Vector3(13.0, 0.2, 2.4), Vector3(-1.1, -0.1, 3.6), tile_floor, true, false)
+	# Outdoor Balcony (Z in [-4.5..-2.5], X in [-3..3])
+	AssetFactory.make_box_collider(self, Vector3(6.2, 0.2, 2.2), Vector3(0.0, -0.12, -3.5), tile_floor, true, false)
+
+	# Ceiling across Room + Bath + Corridor
+	AssetFactory.make_box_collider(self, Vector3(13.2, 0.16, 7.6), Vector3(-1.0, 2.95, 1.1), ceil_mat, true, false)
+
+	# Room 304 Walls
+	# Left wall (X = -3.0)
+	AssetFactory.make_box_collider(self, Vector3(0.18, 3.0, 5.1), Vector3(-3.0, 1.5, 0.0), wall_mat)
+	# Right wall (X = +3.0) with bathroom doorway at Z in [0.55..1.55]
+	AssetFactory.make_box_collider(self, Vector3(0.18, 3.0, 3.1), Vector3(3.0, 1.5, -1.0), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(0.18, 3.0, 1.05), Vector3(3.0, 1.5, 2.05), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(0.18, 0.82, 1.1), Vector3(3.0, 2.58, 1.05), wall_mat)
+	# Bathroom outer walls
+	AssetFactory.make_box_collider(self, Vector3(0.18, 3.0, 2.8), Vector3(5.2, 1.5, 1.15), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(2.3, 3.0, 0.18), Vector3(4.1, 1.5, -0.2), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(2.3, 3.0, 0.18), Vector3(4.1, 1.5, 2.5), wall_mat)
+
+	# South wall separating Room 304 & Corridor at Z = +2.5 (Room Door at X in [0.6..1.7])
+	AssetFactory.make_box_collider(self, Vector3(3.65, 3.0, 0.18), Vector3(-1.2, 1.5, 2.5), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(1.35, 3.0, 0.18), Vector3(2.35, 1.5, 2.5), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(1.2, 0.82, 0.18), Vector3(1.15, 2.58, 2.5), wall_mat)
+
+	# Corridor outer walls
+	AssetFactory.make_box_collider(self, Vector3(13.0, 3.0, 0.18), Vector3(-1.1, 1.5, 4.7), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(0.18, 3.0, 2.3), Vector3(-7.5, 1.5, 3.6), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(0.18, 3.0, 2.3), Vector3(5.2, 1.5, 3.6), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(4.6, 3.0, 0.18), Vector3(-5.25, 1.5, 2.5), wall_mat)
+
+	# North Balcony glass wall at Z = -2.5 (door gap at X in [-0.55..0.55])
+	AssetFactory.make_box_collider(self, Vector3(2.5, 3.0, 0.16), Vector3(-1.75, 1.5, -2.5), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(2.5, 3.0, 0.16), Vector3(1.75, 1.5, -2.5), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(1.2, 0.8, 0.16), Vector3(0.0, 2.6, -2.5), wall_mat)
+	# Balcony railing at Z = -4.45
+	AssetFactory.make_box_collider(self, Vector3(6.2, 1.1, 0.14), Vector3(0.0, 0.55, -4.45), dark_wood)
+	AssetFactory.make_box_collider(self, Vector3(0.14, 1.1, 2.0), Vector3(-3.0, 0.55, -3.5), dark_wood)
+	AssetFactory.make_box_collider(self, Vector3(0.14, 1.1, 2.0), Vector3(3.0, 0.55, -3.5), dark_wood)
+
+	# Smooth-pivoting Doors
+	room_door_pivot = _make_door(Vector3(0.62, 0.0, 2.5), 1.06, 2.18, door_mat, dark_wood)
+	bath_door_pivot = _make_door(Vector3(3.0, 0.0, 0.58), 0.94, 2.12, dark_wood, dark_wood, true)
+	balcony_door_pivot = _make_door(Vector3(-0.52, 0.0, -2.5), 1.04, 2.18, glass_mat, dark_wood)
+
+
+func _make_door(hinge_pos: Vector3, width: float, height: float, panel_mat: Material, frame_mat: Material, along_z := false) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.position = hinge_pos
+	add_child(pivot)
+	var body := StaticBody3D.new()
+	if along_z:
+		body.position = Vector3(0.0, height * 0.5, width * 0.5)
+	else:
+		body.position = Vector3(width * 0.5, height * 0.5, 0.0)
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.06, height, width) if along_z else Vector3(width, height, 0.06)
+	mi.mesh = bm
+	mi.material_override = panel_mat
+	body.add_child(mi)
+	var col := CollisionShape3D.new()
+	var cs := BoxShape3D.new()
+	cs.size = bm.size
+	col.shape = cs
+	body.add_child(col)
+	var handle := MeshInstance3D.new()
+	var hm := SphereMesh.new()
+	hm.radius = 0.04
+	handle.mesh = hm
+	handle.material_override = frame_mat
+	handle.position = Vector3(0.0, -0.08, width * 0.36) if along_z else Vector3(width * 0.36, -0.08, 0.0)
+	body.add_child(handle)
+	pivot.add_child(body)
+	return pivot
+
+
+func _build_props() -> void:
+	var wood_mat := AssetFactory.make_solid_material(Color(0.24, 0.16, 0.11), 0.68)
+	var bed_sheet := AssetFactory.make_solid_material(Color(0.22, 0.28, 0.36), 0.90)
+	var pillow_mat := AssetFactory.make_solid_material(Color(0.82, 0.80, 0.76), 0.92)
+	var metal_mat := AssetFactory.make_solid_material(Color(0.18, 0.20, 0.22), 0.35, 0.6)
+
+	# Single Bed (left-north corner of Room 304 — Spot B Under Bed)
+	bed_node = AssetFactory.make_box_collider(self, Vector3(1.15, 0.42, 2.05), Vector3(-2.32, 0.45, -1.25), bed_sheet)
+	AssetFactory.make_box_collider(self, Vector3(1.22, 0.82, 0.12), Vector3(-2.32, 0.41, -2.32), wood_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(0.68, 0.15, 0.38), Vector3(-2.32, 0.72, -1.96), pillow_mat, false)
+	AssetFactory.add_contact_shadow(self, 1.45, 2.3, Vector3(-2.32, 0.0, -1.25))
+
+	# Wooden Wardrobe (left-south corner — Spot A Wardrobe)
+	wardrobe_node = AssetFactory.make_box_collider(self, Vector3(0.76, 2.02, 1.15), Vector3(-2.48, 1.01, 1.48), AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.62))
+	AssetFactory.add_contact_shadow(self, 1.05, 1.45, Vector3(-2.48, 0.0, 1.48))
+
+	# Study Desk + Glowing Laptop (right-north corner)
+	AssetFactory.make_box_collider(self, Vector3(0.75, 0.78, 1.45), Vector3(2.45, 0.39, -1.25), wood_mat)
+	AssetFactory.add_contact_shadow(self, 1.0, 1.7, Vector3(2.45, 0.0, -1.25))
+	laptop_node = AssetFactory.make_box_collider(self, Vector3(0.32, 0.04, 0.44), Vector3(2.42, 0.80, -1.15), metal_mat, false)
+	var lap_screen := MeshInstance3D.new()
+	var lsm := BoxMesh.new()
+	lsm.size = Vector3(0.02, 0.26, 0.42)
+	lap_screen.mesh = lsm
+	lap_screen.position = Vector3(0.15, 0.14, 0.0)
+	lap_screen.rotation_degrees.z = -14.0
+	lap_screen.material_override = AssetFactory.make_solid_material(Color(0.62, 0.78, 0.94), 0.15, 0.1, 1.1)
+	laptop_node.add_child(lap_screen)
+
+	# Food delivery bag on desk (hidden until brought back from corridor)
+	food_desk_node = AssetFactory.make_box_collider(self, Vector3(0.24, 0.28, 0.20), Vector3(2.38, 0.92, -1.68), AssetFactory.make_solid_material(Color(0.74, 0.56, 0.36), 0.85), false)
+	food_desk_node.visible = false
+
+	# Corridor stairwell delivery table + food bag (at far left end of hallway X = -6.6)
+	AssetFactory.make_box_collider(self, Vector3(0.75, 0.78, 1.05), Vector3(-6.75, 0.39, 3.6), wood_mat)
+	food_hallway_node = AssetFactory.make_box_collider(self, Vector3(0.26, 0.30, 0.22), Vector3(-6.68, 0.93, 3.55), AssetFactory.make_solid_material(Color(0.76, 0.58, 0.38), 0.85), false)
+	food_hallway_node.visible = false
+
+	# Corridor Doors for neighboring rooms 301, 302, 303
+	var door_mat := AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.62)
+	for rx in [-5.4, -3.2, -1.1]:
+		AssetFactory.make_box_collider(self, Vector3(1.0, 2.15, 0.08), Vector3(rx, 1.075, 4.60), door_mat, false)
+
+	# Outdoor rain particles outside balcony
+	var rain := GPUParticles3D.new()
+	rain.amount = 380
+	rain.lifetime = 0.7
+	rain.position = Vector3(0.0, 4.8, -5.2)
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(5.0, 0.3, 2.0)
+	pm.direction = Vector3(0.05, -1.0, 0.04)
+	pm.initial_velocity_min = 10.0
+	pm.initial_velocity_max = 14.0
+	rain.process_material = pm
+	var dm := BoxMesh.new()
+	dm.size = Vector3(0.012, 0.36, 0.012)
+	var dmat := StandardMaterial3D.new()
+	dmat.albedo_color = Color(0.68, 0.78, 0.86, 0.32)
+	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.material = dmat
+	rain.draw_pass_1 = dm
+	add_child(rain)
+
+
+func _build_lighting() -> void:
+	room_light = OmniLight3D.new()
+	room_light.position = Vector3(0.0, 2.75, 0.0)
+	room_light.light_color = Color(1.0, 0.91, 0.78)
+	room_light.light_energy = 1.45
+	room_light.omni_range = 7.5
+	room_light.shadow_enabled = true
+	add_child(room_light)
+
+	desk_lamp = OmniLight3D.new()
+	desk_lamp.position = Vector3(2.35, 1.25, -1.15)
+	desk_lamp.light_color = Color(1.0, 0.82, 0.56)
+	desk_lamp.light_energy = 0.95
+	desk_lamp.omni_range = 4.2
+	add_child(desk_lamp)
+
+	bath_light = OmniLight3D.new()
+	bath_light.position = Vector3(4.1, 2.65, 1.15)
+	bath_light.light_color = Color(0.84, 0.94, 0.98)
+	bath_light.light_energy = 1.05
+	bath_light.omni_range = 5.0
+	add_child(bath_light)
+
+	corridor_light_1 = OmniLight3D.new()
+	corridor_light_1.position = Vector3(1.1, 2.72, 3.6)
+	corridor_light_1.light_color = Color(0.86, 0.95, 0.86)
+	corridor_light_1.light_energy = 1.15
+	corridor_light_1.omni_range = 6.5
+	add_child(corridor_light_1)
+
+	corridor_light_2 = OmniLight3D.new()
+	corridor_light_2.position = Vector3(-4.8, 2.72, 3.6)
+	corridor_light_2.light_color = Color(0.86, 0.95, 0.86)
+	corridor_light_2.light_energy = 0.95
+	corridor_light_2.omni_range = 6.8
+	add_child(corridor_light_2)
+
+	balcony_street_light = OmniLight3D.new()
+	balcony_street_light.position = Vector3(-2.5, 4.2, -7.2)
+	balcony_street_light.light_color = Color(1.0, 0.72, 0.36)
+	balcony_street_light.light_energy = 2.6
+	balcony_street_light.omni_range = 14.0
+	add_child(balcony_street_light)
+
+	rescue_light = OmniLight3D.new()
+	rescue_light.position = Vector3(1.15, 2.0, 3.85)
+	rescue_light.light_color = Color(0.95, 0.92, 0.78)
+	rescue_light.light_energy = 0.0
+	rescue_light.omni_range = 8.0
+	add_child(rescue_light)
+
+
+func _build_peephole() -> void:
+	peephole_vp = SubViewport.new()
+	peephole_vp.size = Vector2i(360, 360)
+	peephole_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	add_child(peephole_vp)
+	peephole_cam = Camera3D.new()
+	peephole_cam.fov = 96.0  # Fisheye peephole wide angle!
+	peephole_vp.add_child(peephole_cam)
+	peephole_cam.global_position = Vector3(1.15, 1.56, 2.64)
+	peephole_cam.look_at(Vector3(1.15, 1.48, 4.6), Vector3.UP)
+	peephole_texture = peephole_vp.get_texture()
+
+
+func _setup_hiding_spots() -> void:
+	hiding_spots = [
+		{
+			"id": "kost_wardrobe",
+			"name": "Lemari Pakaian Kamar 304",
+			"interact_pos": Vector3(-2.0, 1.1, 1.45),
+			"enter_pos": Vector3(-2.36, 0.0, 1.48),
+			"exit_pos": Vector3(-1.55, 0.0, 1.48),
+			"look_yaw": -PI * 0.5,
+			"look_pitch": 0.0,
+			"eye_height": 1.30,
+			"max_yaw": 0.55,
+		},
+		{
+			"id": "kost_underbed",
+			"name": "Kolong Kasur",
+			"interact_pos": Vector3(-1.65, 0.45, -1.25),
+			"enter_pos": Vector3(-2.15, 0.0, -1.25),
+			"exit_pos": Vector3(-1.15, 0.0, -1.25),
+			"look_yaw": -PI * 0.5,
+			"look_pitch": -0.02,
+			"eye_height": 0.44,
+			"max_yaw": 0.60,
+		},
+		{
+			"id": "kost_bathroom",
+			"name": "Pojok Kamar Mandi",
+			"interact_pos": Vector3(4.3, 0.9, 1.9),
+			"enter_pos": Vector3(4.52, 0.0, 1.95),
+			"exit_pos": Vector3(3.85, 0.0, 1.35),
+			"look_yaw": PI * 0.5,
+			"look_pitch": -0.02,
+			"eye_height": 0.92,
+			"max_yaw": 0.58,
+		},
+	]
+
+
+func set_room_door_open(open: bool) -> void:
+	_room_door_deg = -84.0 if open else 0.0
+
+
+func set_bath_door_open(open: bool) -> void:
+	_bath_door_deg = 84.0 if open else 0.0
+
+
+func set_balcony_door_open(open: bool) -> void:
+	_balcony_door_deg = 82.0 if open else 0.0
+
+
+func set_power_on(on: bool) -> void:
+	room_light.light_energy = 1.45 if on else 0.0
+	desk_lamp.light_energy = 0.95 if on else 0.14
+	bath_light.light_energy = 1.05 if on else 0.0
+	corridor_light_1.light_energy = 1.15 if on else 0.0
+	corridor_light_2.light_energy = 0.95 if on else 0.0
+	world_env.environment.ambient_light_energy = 0.30 if on else 0.05
+
+
+func update_environment(delta: float, power_on: bool, flicker_active: bool, rescue_active: bool) -> void:
+	room_door_pivot.rotation_degrees.y = lerpf(room_door_pivot.rotation_degrees.y, _room_door_deg, minf(1.0, delta * 6.5))
+	bath_door_pivot.rotation_degrees.y = lerpf(bath_door_pivot.rotation_degrees.y, _bath_door_deg, minf(1.0, delta * 6.5))
+	balcony_door_pivot.rotation_degrees.y = lerpf(balcony_door_pivot.rotation_degrees.y, _balcony_door_deg, minf(1.0, delta * 6.5))
+
+	if power_on and flicker_active:
+		_flicker_timer -= delta
+		if _flicker_timer <= 0.0:
+			_flicker_timer = randf_range(0.06, 0.25)
+			corridor_light_1.light_energy = 0.15 if randf() < 0.45 else 1.15
+	rescue_light.light_energy = 3.2 if rescue_active else 0.0

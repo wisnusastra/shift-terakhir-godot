@@ -1,0 +1,12 @@
+# Godot 4 cache & temporary exports
+.godot/
+_preview_shots/
+raw_textures/
+ios-export/
+ios-build/
+ios-ipa/
+*.ipa
+*.pck
+*.translation
+.DS_Store
+Thumbs.db

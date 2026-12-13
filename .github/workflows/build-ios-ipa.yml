@@ -1,0 +1,71 @@
+name: Build iOS IPA (Shift Terakhir Godot 4)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_RELEASE: "4.7.2-stable"
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Godot 4.7.2 & Official Export Templates
+        run: |
+          mkdir -p "$HOME/godot"
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_macos.universal.zip" -o "$HOME/godot/godot.zip"
+          unzip -q "$HOME/godot/godot.zip" -d "$HOME/godot"
+          chmod +x "$HOME/godot/Godot.app/Contents/MacOS/Godot"
+
+          TMPL_DIR="$HOME/Library/Application Support/Godot/export_templates/${GODOT_VERSION}.stable"
+          mkdir -p "$TMPL_DIR"
+          curl -fSL "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_export_templates.tpz" -o "$HOME/godot/templates.zip"
+          unzip -q "$HOME/godot/templates.zip" -d "$HOME/godot/tmpl_tmp"
+          mv "$HOME/godot/tmpl_tmp/templates/"* "$TMPL_DIR/"
+          ls -la "$TMPL_DIR"
+
+      - name: Import Godot project assets
+        run: |
+          "$HOME/godot/Godot.app/Contents/MacOS/Godot" --headless --path . --import --quit
+
+      - name: Export iOS Xcode project from Godot
+        run: |
+          mkdir -p ios-export
+          "$HOME/godot/Godot.app/Contents/MacOS/Godot" --headless --verbose --path . --export-release "iOS" "ios-export/ShiftTerakhir.xcodeproj"
+          ls -la ios-export
+
+      - name: Build unsigned arm64 iOS .app and package .ipa
+        run: |
+          PROJ_PATH=$(find ios-export -maxdepth 2 -name "*.xcodeproj" | head -n 1)
+          SCHEME_NAME=$(basename "$PROJ_PATH" .xcodeproj)
+          echo "Building Xcode project: $PROJ_PATH (scheme: $SCHEME_NAME)"
+          xcodebuild \
+            -project "$PROJ_PATH" \
+            -scheme "$SCHEME_NAME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -arch arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            BUILD_DIR="$PWD/ios-build" \
+            build
+          mkdir -p ios-ipa/Payload
+          APP_BUNDLE=$(find ios-build/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          echo "Packaging app bundle: $APP_BUNDLE"
+          cp -r "$APP_BUNDLE" ios-ipa/Payload/
+          cd ios-ipa
+          zip -r ../ShiftTerakhir-Godot-unsigned.ipa Payload
+          ls -lh ../ShiftTerakhir-Godot-unsigned.ipa
+
+      - name: Upload ShiftTerakhir-Godot-unsigned.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShiftTerakhir-Godot-iOS-IPA
+          path: ShiftTerakhir-Godot-unsigned.ipa

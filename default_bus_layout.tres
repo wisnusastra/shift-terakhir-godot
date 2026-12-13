@@ -1,0 +1,39 @@
+[gd_resource type="AudioBusLayout" load_steps=3 format=3]
+
+[sub_resource type="AudioEffectReverb" id="AudioEffectReverb_room"]
+room_size = 0.42
+damping = 0.55
+spread = 0.78
+wet = 0.26
+dry = 0.88
+
+[sub_resource type="AudioEffectReverb" id="AudioEffectReverb_horror"]
+room_size = 0.72
+damping = 0.42
+spread = 0.9
+wet = 0.36
+dry = 0.85
+
+[resource]
+bus/1/name = &"Ambience"
+bus/1/solo = false
+bus/1/mute = false
+bus/1/bypass_fx = false
+bus/1/volume_db = -1.5
+bus/1/send = &"Master"
+bus/2/name = &"RoomSFX"
+bus/2/solo = false
+bus/2/mute = false
+bus/2/bypass_fx = false
+bus/2/volume_db = 0.0
+bus/2/send = &"Master"
+bus/2/effect/0/effect = SubResource("AudioEffectReverb_room")
+bus/2/effect/0/enabled = true
+bus/3/name = &"Horror"
+bus/3/solo = false
+bus/3/mute = false
+bus/3/bypass_fx = false
+bus/3/volume_db = 0.5
+bus/3/send = &"Master"
+bus/3/effect/0/effect = SubResource("AudioEffectReverb_horror")
+bus/3/effect/0/enabled = true

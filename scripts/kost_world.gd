@@ -20,6 +20,7 @@ var _balcony_door_deg := 0.0
 
 # Gameplay & mystery investigation props
 var laptop_node: Node3D
+var coffee_mug_node: Node3D
 var food_hallway_node: Node3D
 var food_desk_node: Node3D
 var envelope_desk_node: Node3D
@@ -29,6 +30,7 @@ var vent_window_node: Node3D
 var balcony_shadow_node: Node3D
 var wardrobe_node: Node3D
 var bed_node: Node3D
+var moon_dir: DirectionalLight3D
 
 # Live 3D Peephole SubViewport camera looking down the creepy corridor
 var peephole_vp: SubViewport
@@ -245,11 +247,28 @@ func _build_props() -> void:
 	add_child(room_trash)
 	AssetFactory.add_contact_shadow(self, 0.48, 0.48, Vector3(2.28, 0.0, -0.34))
 
-	# Food delivery bag + mysterious brown envelope on desk
-	food_desk_node = AssetFactory.make_box_collider(self, Vector3(0.24, 0.28, 0.20), Vector3(2.38, 0.92, -1.68), AssetFactory.make_solid_material(Color(0.74, 0.56, 0.36), 0.85), false)
+	# Food delivery bag, detailed ceramic tea/coffee mug, and detailed Manila Envelope on desk!
+	coffee_mug_node = AssetFactory.spawn_psx_detail("prop_coffee_mug.glb", 1.15)
+	coffee_mug_node.position = Vector3(2.26, 0.78, -1.52)
+	add_child(coffee_mug_node)
+
+	food_desk_node = AssetFactory.make_box_collider(self, Vector3(0.24, 0.28, 0.20), Vector3(2.38, 0.92, -1.72), AssetFactory.make_solid_material(Color(0.74, 0.56, 0.36), 0.85), false)
 	food_desk_node.visible = false
-	envelope_desk_node = AssetFactory.make_box_collider(self, Vector3(0.22, 0.02, 0.16), Vector3(2.32, 0.795, -0.68), AssetFactory.make_solid_material(Color(0.68, 0.52, 0.34), 0.88), false)
+	envelope_desk_node = AssetFactory.spawn_psx_detail("prop_envelope.glb", 1.2)
+	envelope_desk_node.position = Vector3(2.32, 0.785, -0.68)
+	envelope_desk_node.rotation_degrees.y = -15.0
 	envelope_desk_node.visible = false
+	add_child(envelope_desk_node)
+
+	# Real PSX Bathroom Fixtures (Toilet & Sink inside Kamar 304 Bathroom!)
+	var toilet := AssetFactory.spawn_psx_world("psx_toilet.glb", 0.95)
+	toilet.position = Vector3(4.65, 0.0, 0.35)
+	toilet.rotation_degrees.y = -90.0
+	add_child(toilet)
+	var sink := AssetFactory.spawn_psx_world("psx_sink.glb", 0.95)
+	sink.position = Vector3(4.72, 0.0, 1.85)
+	sink.rotation_degrees.y = -90.0
+	add_child(sink)
 
 	# Second eerie paper note slipped under Room 304 door in Act 3!
 	under_door_note_node = AssetFactory.make_box_collider(self, Vector3(0.22, 0.015, 0.16), Vector3(1.15, 0.012, 2.15), AssetFactory.make_solid_material(Color(0.92, 0.90, 0.84), 0.88, 0.0, 0.18), false)
@@ -268,30 +287,99 @@ func _build_props() -> void:
 	for rx in [-5.4, -3.2, -1.1]:
 		AssetFactory.make_box_collider(self, Vector3(1.0, 2.15, 0.08), Vector3(rx, 1.075, 4.60), door_mat, false)
 
-	# 100% DRY MOONLIT SUMMER NIGHT outside balcony (ZERO rain! Sky dome shows PSX_NIGHTSKY.hdr)
-	var moon_dir := DirectionalLight3D.new()
+	# 100% DRY MOONLIT SUMMER NIGHT / EVENING REAL NEIGHBORHOOD OUTSIDE BALCONY!
+	moon_dir = DirectionalLight3D.new()
 	moon_dir.rotation_degrees = Vector3(-28.0, 16.0, 0.0)
 	moon_dir.light_color = Color(0.64, 0.74, 0.92)
 	moon_dir.light_energy = 0.28
 	add_child(moon_dir)
 
-	# Courtyard PSX pine trees visible from Balcony (silhouetted under moonlight!)
+	# Courtyard ground & street visible below the 2nd-floor balcony (Y = -3.2m)!
+	var yard_asphalt := AssetFactory.make_pbr_material("wet_asphalt", Vector3(12.0, 10.0, 1.0), 0.72, 0.04)
+	AssetFactory.make_box_collider(self, Vector3(85.0, 0.2, 65.0), Vector3(0.0, -3.3, -24.0), yard_asphalt, false, false)
+
+	# Alley road & neighboring PSX houses across the courtyard!
+	for rx in [-25.0, -15.0, -5.0, 5.0, 15.0, 25.0]:
+		var rd := AssetFactory.spawn_psx_world("road_straight.glb", 1.0)
+		rd.position = Vector3(rx, -3.18, -16.5)
+		rd.rotation_degrees.y = 90.0
+		add_child(rd)
+
+	for hcfg in [
+		[Vector3(-15.5, -3.2, -28.0), 0.0],
+		[Vector3(-2.5, -3.2, -28.5), 180.0],
+		[Vector3(11.5, -3.2, -27.5), 0.0],
+		[Vector3(-16.0, -3.2, -8.5), 90.0],
+		[Vector3(16.0, -3.2, -9.0), -90.0],
+	]:
+		var house := AssetFactory.spawn_psx_world("psx_house_a.glb", 1.0)
+		house.position = hcfg[0]
+		house.rotation_degrees.y = float(hcfg[1])
+		add_child(house)
+		var porch := OmniLight3D.new()
+		porch.position = (hcfg[0] as Vector3) + Vector3(0.0, 2.2, 4.4)
+		porch.light_color = Color(1.0, 0.78, 0.48)
+		porch.light_energy = 0.65
+		porch.omni_range = 9.0
+		add_child(porch)
+
+	# Parked PSX car & resident scooter in the kost courtyard below!
+	var yard_car := AssetFactory.spawn_psx_world("psx_car_civilian.glb", 1.0)
+	yard_car.position = Vector3(5.8, -3.2, -11.8)
+	yard_car.rotation_degrees.y = 12.0
+	add_child(yard_car)
+	var yard_moto := AssetFactory.spawn_psx_world("psx_scooter.glb", 1.0)
+	yard_moto.position = Vector3(-4.2, -3.2, -9.2)
+	yard_moto.rotation_degrees.y = -40.0
+	add_child(yard_moto)
+
+	var dist_tower := AssetFactory.spawn_psx_world("utility_tower.glb", 0.65)
+	dist_tower.position = Vector3(22.0, -3.2, -48.0)
+	add_child(dist_tower)
+
+	# Courtyard PSX pine trees & bushes visible from Balcony!
 	for tcfg in [
-		[Vector3(-7.5, -3.2, -13.0), 0.44, 30.0],
-		[Vector3(6.8, -3.2, -12.0), 0.40, -60.0],
-		[Vector3(0.5, -3.2, -17.5), 0.48, 110.0],
+		[Vector3(-9.5, -3.2, -13.0), 0.44, 30.0],
+		[Vector3(9.8, -3.2, -12.0), 0.40, -60.0],
+		[Vector3(-22.0, -3.2, -24.0), 0.50, 110.0],
+		[Vector3(21.0, -3.2, -23.0), 0.48, -140.0],
 	]:
 		var tr := AssetFactory.spawn_psx_prop("tree_pine.glb", float(tcfg[1]), "A_LOD2")
 		tr.position = tcfg[0]
 		tr.rotation_degrees.y = float(tcfg[2])
 		add_child(tr)
 
-	# Distant courtyard dark silhouette seen from balcony in Act 1 (real PSX Character#2!)
-	balcony_shadow_node = AssetFactory.spawn_psx_character("Character#2", 1.78)
-	balcony_shadow_node.position = Vector3(-2.6, -3.2, -11.5)
+	# Distant courtyard dark silhouette seen from balcony in Act 2 (real rigged PSX Intruder playing Idle!)
+	balcony_shadow_node = AssetFactory.spawn_psx_rigged("psx_intruder.glb")
+	balcony_shadow_node.position = Vector3(-2.4, -3.2, -11.2)
 	balcony_shadow_node.rotation_degrees.y = 18.0
 	balcony_shadow_node.visible = false
 	add_child(balcony_shadow_node)
+	var b_anim := balcony_shadow_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	if b_anim != null and b_anim.has_animation("Idle"):
+		b_anim.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
+		b_anim.play("Idle")
+
+
+func set_time_of_day(tod: String) -> void:
+	if tod == "evening":
+		world_env.environment.sky = AssetFactory.make_psx_day_sky(0.55)
+		world_env.environment.background_energy_multiplier = 0.55
+		world_env.environment.ambient_light_color = Color(0.45, 0.34, 0.28)
+		world_env.environment.ambient_light_energy = 0.48
+		world_env.environment.fog_light_color = Color(0.32, 0.24, 0.22)
+		world_env.environment.fog_density = 0.012
+		moon_dir.light_color = Color(1.0, 0.72, 0.48)
+		moon_dir.light_energy = 0.85
+	else:
+		world_env.environment.sky = AssetFactory.make_psx_night_sky()
+		world_env.environment.background_energy_multiplier = 0.78
+		world_env.environment.ambient_light_color = Color(0.11, 0.12, 0.16)
+		world_env.environment.ambient_light_energy = 0.32
+		world_env.environment.fog_light_color = Color(0.03, 0.038, 0.052)
+		world_env.environment.fog_density = 0.022
+		moon_dir.light_color = Color(0.64, 0.74, 0.92)
+		moon_dir.light_energy = 0.28
 
 
 func _build_lighting() -> void:

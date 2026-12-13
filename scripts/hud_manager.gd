@@ -703,11 +703,11 @@ func _build_title_screen() -> void:
 	desc.text = "Antologi horor psikologis realistis 5 babak dengan investigasi bukti, cuaca malam dinamis, dan multi-ending. Gunakan headset untuk audio 3D."
 	vb.add_child(desc)
 
-	var btn_ep1 := _make_button("EPISODE 1 — JAYA MART 24 JAM (00:30 WIB)", Color(0.42, 0.13, 0.13, 0.95), Color(0.85, 0.36, 0.34), 15)
+	var btn_ep1 := _make_button("EPISODE 1 — RUMAH → JAYA MART 24 JAM (16:30 WIB)", Color(0.42, 0.13, 0.13, 0.95), Color(0.85, 0.36, 0.34), 15)
 	btn_ep1.pressed.connect(func(): episode_selected.emit(1))
 	vb.add_child(btn_ep1)
 
-	var btn_ep2 := _make_button("EPISODE 2 — KAMAR 304 KOSTAN LT.2 (23:20 WIB)", Color(0.12, 0.22, 0.30, 0.95), Color(0.42, 0.66, 0.78), 15)
+	var btn_ep2 := _make_button("EPISODE 2 — PULANG KAMPUS → KAMAR 304 (18:10 WIB)", Color(0.12, 0.22, 0.30, 0.95), Color(0.42, 0.66, 0.78), 15)
 	btn_ep2.pressed.connect(func(): episode_selected.emit(2))
 	vb.add_child(btn_ep2)
 

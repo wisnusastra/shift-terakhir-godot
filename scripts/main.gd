@@ -89,6 +89,9 @@ func _mount_episode2() -> void:
 
 func _clear_worlds() -> void:
 	if ep1 != null:
+		if ep1.home_world != null:
+			ep1.home_world.queue_free()
+			ep1.home_world = null
 		ep1.queue_free()
 		ep1 = null
 	if ep2 != null:
@@ -139,7 +142,17 @@ func _toggle_pause() -> void:
 
 
 func _on_player_footstep(running: bool) -> void:
-	sound_mgr.play_2d("sfx_footstep_dry", -6.0 if running else -12.0, 0.08)
+	var sfx := "sfx_footstep_dry"
+	if active_episode == 1 and ep1 != null:
+		if ep1.in_home:
+			sfx = "sfx_footstep_wood" if player.global_position.z > -3.0 else "sfx_footstep_dry"
+		elif store_world != null and (player.global_position.z < -6.0 or player.global_position.z > 6.0) and store_world.current_weather in ["drizzle", "storm"]:
+			sfx = "sfx_footstep_wet"
+	elif active_episode == 2:
+		# Room 304 has wooden planks; corridor & bathroom have tiles
+		if player.global_position.x < 3.0 and player.global_position.z > -2.5 and player.global_position.z < 2.5:
+			sfx = "sfx_footstep_wood"
+	sound_mgr.play_2d(sfx, -5.0 if running else -10.5, 0.09)
 
 
 func _on_intro_skipped() -> void:
@@ -250,70 +263,85 @@ func _process_preview_capture(delta: float) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	match _capture_step:
 		0:
-			# Shot 1: Title screen framing glowing JAYA MART 24 JAM neon sign under CLEAR MOONLIT NIGHT (no rain!)
+			# Shot 1: Title screen framing Jaya Mart + Starry PSX Night Sky + Pine Forest + Highway!
 			store_world.set_weather("clear_night")
-			player.set_spawn(Vector3(2.8, 1.75, -14.2), 0.0, 0.0)
-			player.set_camera_cutscene_look(Vector3(-0.2, 2.35, -6.2), 1.0, 100.0)
+			player.set_spawn(Vector3(3.2, 1.85, -14.5), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(-0.4, 2.2, -6.2), 1.0, 100.0)
 			_capture_timer = 0.25
 			_capture_step = 1
 		1:
 			_save_shot("shot1_title.png")
-			# Shot 2: Episode 1 inside Jaya Mart during foggy wind/drizzle looking at stocked shelves + intruder
-			store_world.set_weather("foggy_wind")
+			# Shot 2: Episode 1 Act 1 Afternoon HomeWorld (16:30 WIB DAYSKY.hdr, Coffee, Brass Key, Neighborhood!)
+			ep1._mount_home_world()
 			hud.show_title(false)
-			hud.set_clock("01:44 WIB  |  JAYA MART")
+			hud.set_clock("16:30 WIB  |  RUMAH (SORE CERAH)")
+			hud.set_objective("Babak 1 (Sore di Rumah): Minum kopi sore & ambil Kunci Motor di meja depan [E].")
+			hud.show_subtitle("Sore cerah jam 16:30 WIB... seduh kopi dulu sebelum berangkat ke Jaya Mart.", 9.0)
+			ep1.home_world.set_front_door_open(true)
+			player.set_spawn(Vector3(-0.2, 0.0, 0.8), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(-0.4, 1.05, -3.5), 1.0, 100.0)
+			_capture_timer = 0.3
+			_capture_step = 2
+		2:
+			_save_shot("shot2_ep1_home_afternoon.png")
+			# Shot 3: Episode 1 Store with Rigged Animated PSX Intruder (Walk/Idle) + Detail Logbook + Fire Extinguisher!
+			ep1._unmount_home_world()
+			store_world.set_time_of_day("night")
+			store_world.set_weather("clear_night")
+			hud.set_clock("01:44 WIB  |  JAYA MART (CERAH)  |  BUKTI 2/4")
 			hud.set_objective("Layani pria berjaket gelap di Meja Kasir.")
 			hud.show_subtitle("Pria Berjaket: \"Sendirian aja ya Mas jaga malam ini?\"", 9.0)
 			ep1.intruder.visible = true
 			ep1.intruder.global_position = Vector3(-1.35, 0.0, -2.55)
 			ep1.intruder.face_point(Vector3(-3.3, 0.0, -2.55), 1.0, 100.0)
-			ep1.intruder.play_anim("Idle", 0.0)
+			ep1.intruder.play_anim("Walk", 0.0)
 			player.set_spawn(Vector3(-3.3, 0.0, -2.55), -PI * 0.5, -0.02)
-			player.set_camera_cutscene_look(Vector3(0.4, 1.45, -2.55), 1.0, 100.0)
-			_capture_timer = 0.25
-			_capture_step = 2
-		2:
-			_save_shot("shot2_ep1_store_intruder.png")
-			# Shot 3: Episode 1 Act 5 Storm Blackout with volumetric flashlight beam!
-			store_world.set_weather("storm")
-			store_world.set_power_on(false)
-			ep1.power_on = false
-			ep1.intruder.global_position = Vector3(1.5, 0.0, -0.4)
-			ep1.intruder.rotation_degrees.y = -135.0
-			ep1.intruder.set_flashlight_on(true, 7.0)
-			ep1.intruder.play_anim("LookAround", 0.0)
-			hud.set_danger(0.72)
-			hud.show_subtitle("JEGLEK!! Listrik padam... sinar senternya menyapu lorong!", 9.0)
-			player.set_spawn(Vector3(-2.6, 0.0, -3.5), 0.0, 0.0)
-			player.set_camera_cutscene_look(Vector3(1.5, 1.35, -0.4), 1.0, 100.0)
-			_capture_timer = 0.25
+			player.set_camera_cutscene_look(Vector3(0.4, 1.38, -2.55), 1.0, 100.0)
+			_capture_timer = 0.35
 			_capture_step = 3
 		3:
-			_save_shot("shot3_ep1_blackout_beam.png")
-			# Shot 4: Episode 2 Kamar 304 framing Study Desk + Realistic Thesis/WA Laptop Screen + PSX Props
-			_mount_episode2()
-			hud.show_title(false)
-			hud.set_danger(0.08)
-			hud.set_clock("23:20 WIB  |  KAMAR 304 (KEMARAU)  |  BUKTI 0/3")
-			hud.set_objective("Selesaikan Revisi Skripsi di Laptop [E].")
-			hud.show_subtitle("Malam kemarau sunyi diterangi bulan. Revisi BAB IV tinggal sedikit lagi...", 9.0)
-			player.set_spawn(Vector3(0.45, 0.0, -0.55), 0.0, 0.0)
-			player.set_camera_cutscene_look(Vector3(2.42, 0.96, -1.15), 1.0, 100.0)
+			_save_shot("shot3_ep1_rigged_npc.png")
+			# Shot 4: Exterior Real-World Highway, Houses Across Street, Consistent PSX Scooter + Police Car + Lit Cigarette!
+			store_world.scooter_node.visible = true
+			store_world.police_car_node.visible = true
+			store_world.cigarette_clue_node.visible = true
+			hud.set_clock("02:15 WIB  |  JAYA MART (CERAH)  |  BUKTI 4/4")
+			hud.set_objective("Periksa parkiran depan & jalan raya — mobil patroli & motor PSX seragam!")
+			hud.show_subtitle("Jalan raya seberang penuh rumah & lampu jalan. Motor hitam pelaku masih terparkir di kanan!", 9.0)
+			player.set_spawn(Vector3(-4.5, 0.0, -6.6), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(1.5, 1.2, -16.5), 1.0, 100.0)
 			_capture_timer = 0.3
 			_capture_step = 4
 		4:
-			_save_shot("shot4_ep2_kamar304.png")
-			# Shot 5: Verify Touch HUD layout (zero overlaps across top-left, top-right, bottom joystick, buttons & subtitle!)
-			hud.touch_enabled = true
-			hud.set_phone_unread(true, "Dina")
-			hud.set_hiding_ui(false, false, 1.0)
-			hud._sync_hud_state()
-			player.set_spawn(Vector3(-1.3, 0.0, -0.9), 0.0, 0.0)
-			player.set_camera_cutscene_look(Vector3(1.2, 1.25, 1.2), 1.0, 100.0)
-			_capture_timer = 0.25
+			_save_shot("shot4_ep1_realworld_vehicles.png")
+			# Shot 5: Episode 2 Kamar 304 Balcony overlooking Real PSX Neighborhood Courtyard (Houses, Car, Scooter, Trees)!
+			_mount_episode2()
+			kost_world.set_time_of_day("night")
+			kost_world.set_balcony_door_open(true)
+			kost_world.balcony_shadow_node.visible = true
+			hud.show_title(false)
+			hud.set_clock("23:28 WIB  |  KAMAR 304 (KEMARAU)  |  BUKTI 1/3")
+			hud.set_objective("Tengok halaman bawah dari Balkon — ada sosok berdiri dekat gerbang!")
+			hud.show_subtitle("Rumah tetangga gelap, cuma lampu teras & bulan purnama. Siapa di halaman bawah itu?!", 9.0)
+			player.set_spawn(Vector3(0.0, 0.0, -3.55), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(-1.2, -1.6, -15.0), 1.0, 100.0)
+			_capture_timer = 0.3
 			_capture_step = 5
 		5:
-			_save_shot("shot5_mobile_ui_check.png")
+			_save_shot("shot5_ep2_balcony_neighborhood.png")
+			# Shot 6: Episode 2 Room Desk (Thesis Laptop + Coffee Mug + Backpack) + Touch UI Zero Overlap!
+			hud.touch_enabled = true
+			hud.set_phone_unread(true, "Dina")
+			hud._sync_hud_state()
+			hud.set_clock("23:20 WIB  |  KAMAR 304 (KEMARAU)  |  BUKTI 0/3")
+			hud.set_objective("Selesaikan Revisi Skripsi di Laptop [E].")
+			hud.show_subtitle("Teh hangat, laptop skripsi & malam kemarau yang sunyi...", 9.0)
+			player.set_spawn(Vector3(0.45, 0.0, -0.55), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(2.42, 0.96, -1.15), 1.0, 100.0)
+			_capture_timer = 0.25
+			_capture_step = 6
+		6:
+			_save_shot("shot6_ep2_laptop_touch_ui.png")
 			get_tree().quit(0)
 
 

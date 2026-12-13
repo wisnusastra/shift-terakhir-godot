@@ -3,10 +3,17 @@ extends Node
 
 const INTRO_TEXT := (
 	"Nama saya Nadia. Waktu kejadian ini, umur saya 22 tahun.\n"
-	+ "Itu malam kemarau yang sunyi dan pengap di akhir pekan panjang awal 2024.\n"
-	+ "Bulan bersinar pucat di luar balkon, dan hampir semua anak kost lantai 2 pulang kampung.\n\n"
-	+ "Saya kira gerbang besi bawah sudah digembok rapat seperti biasa...\n"
-	+ "Sampai terdengar suara gerbang berderit, diikuti tiga ketukan pelan di pintu Kamar 304."
+	+ "Sore itu pukul 18:10 WIB, saya baru pulang bimbingan skripsi dari kampus saat langit mulai senja.\n"
+	+ "Hampir semua penghuni kost lantai 2 pulang kampung karena akhir pekan panjang.\n\n"
+	+ "Saya cuma ingin menyeduh teh hangat, menyelesaikan revisi BAB IV, lalu tidur nyenyak...\n"
+	+ "Sampai malam turun dan terdengar derit gerbang besi di halaman bawah."
+)
+
+const NIGHTFALL_TEXT := (
+	"23:20 WIB — MALAM KEMARAU\n\n"
+	+ "Teh di cangkir sudah dingin. Langit di luar balkon berubah gelap bertabur bintang.\n"
+	+ "Lantai 2 benar-benar sunyi — hanya suara jangkrik dari halaman bawah.\n"
+	+ "Revisi BAB IV tinggal satu bagian lagi di laptop..."
 )
 
 var world: KostWorld
@@ -15,6 +22,9 @@ var hud: HudManager
 var sound: SoundManager
 
 var intruder: NpcActor
+var _interlude_next := ""
+var drank_evening_tea := false
+var unlocked_evening_door := false
 
 var state := "IDLE"
 var power_on := true
@@ -76,7 +86,7 @@ func setup(p_world: KostWorld, p_player: PlayerController, p_hud: HudManager, p_
 	sound = p_sound
 
 	intruder = NpcActor.new()
-	intruder.setup("psx:Character#2", "", "", true, true)
+	intruder.setup("rigged:psx_intruder.glb", "", "", true, true)
 	intruder.visible = false
 	world.add_child(intruder)
 
@@ -85,6 +95,7 @@ func setup(p_world: KostWorld, p_player: PlayerController, p_hud: HudManager, p_
 
 func _register_interactables() -> void:
 	interactables = [
+		{"id": "ep2_tea", "pos": Vector3(2.26, 0.88, -1.52), "label": "Seduh & Minum Teh Hangat Sore", "enabled": false, "dist": 2.4},
 		{"id": "ep2_laptop", "pos": Vector3(2.42, 0.9, -1.15), "label": "Selesaikan Revisi Skripsi di Laptop", "enabled": false, "dist": 2.4},
 		{"id": "ep2_balcony_door", "pos": Vector3(0.0, 1.15, -2.5), "label": "Buka Pintu Balkon", "enabled": true, "dist": 2.5},
 		{"id": "ep2_balcony_check", "pos": Vector3(0.0, 1.1, -4.1), "label": "Tengok Halaman Bawah dari Balkon", "enabled": false, "dist": 2.6},
@@ -119,16 +130,21 @@ func _set_int(id: String, enabled: bool, new_label := "") -> void:
 func start_episode() -> void:
 	_reset_state()
 	state = "INTRO"
+	_interlude_next = "evening_return"
 	_intro_chars = 0.0
 	player.controls_enabled = false
-	player.set_spawn(Vector3(0.4, 0.0, -0.3), -PI * 0.5, -0.05)
-	# 100% DRY MOONLIT NIGHT — NO RAIN!
-	sound.start_ambience(false, "clear_night")
+	# Start at far end of 2nd-floor corridor just returning from campus at 18:10 WIB!
+	world.set_time_of_day("evening")
+	player.set_spawn(Vector3(-5.6, 0.0, 3.6), -PI * 0.5, -0.02)
+	sound.start_ambience(false, "clear_night", "indoor")
 	hud.show_title(false)
 	hud.show_intro("")
 
 
 func _reset_state() -> void:
+	_interlude_next = ""
+	drank_evening_tea = false
+	unlocked_evening_door = false
 	power_on = true
 	flicker_active = false
 	rescue_active = false
@@ -146,7 +162,7 @@ func _reset_state() -> void:
 	read_note2 = false
 	_pending_doc_cb = ""
 
-	_sim_minutes = 23 * 60 + 20
+	_sim_minutes = 18 * 60 + 10
 	_sim_sec = 0.0
 	_act5_elapsed = 0.0
 	_breath_stamina = 1.0
@@ -155,6 +171,7 @@ func _reset_state() -> void:
 	active_replies.clear()
 	unread_chat = false
 
+	world.set_time_of_day("evening")
 	world.set_power_on(true)
 	world.set_room_door_open(false)
 	world.set_bath_door_open(false)
@@ -167,6 +184,7 @@ func _reset_state() -> void:
 	world.balcony_shadow_node.visible = false
 
 	intruder.visible = false
+	intruder.set_sneak_mode(false)
 	intruder.set_flashlight_on(false)
 	player.set_box_visible(false)
 	player.set_phone_visible(false, false)
@@ -179,9 +197,9 @@ func _reset_state() -> void:
 	hud.set_danger(0.0)
 	sound.set_heartbeat(0.0)
 
-	for id in ["ep2_laptop", "ep2_balcony_check", "ep2_food_hall", "ep2_food_desk", "ep2_envelope", "ep2_vent_check", "ep2_under_note"]:
+	for id in ["ep2_tea", "ep2_laptop", "ep2_balcony_check", "ep2_food_hall", "ep2_food_desk", "ep2_envelope", "ep2_vent_check", "ep2_under_note"]:
 		_set_int(id, false)
-	_set_int("ep2_room_door", true, "Buka Pintu Kamar 304")
+	_set_int("ep2_room_door", true, "Buka Kunci & Masuk Kamar 304")
 	_set_int("ep2_bath_door", true, "Buka Pintu Kamar Mandi")
 	_set_int("ep2_balcony_door", true, "Buka Pintu Balkon")
 	for spot in world.hiding_spots:
@@ -192,17 +210,37 @@ func skip_intro() -> void:
 	if state != "INTRO":
 		return
 	hud.hide_intro()
-	_begin_act1()
+	if _interlude_next == "nightfall":
+		_begin_act1()
+	else:
+		_begin_evening_act0()
+
+
+func _begin_evening_act0() -> void:
+	state = "ACT0_EVENING_RETURN"
+	_sim_minutes = 18 * 60 + 10
+	player.controls_enabled = true
+	if not DisplayServer.is_touchscreen_available():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_set_int("ep2_tea", true)
+	hud.show_subtitle("Baru pulang dari kampus... koridor lantai 2 sepi banget sore ini. Masuk Kamar 304 & seduh teh hangat dulu.", 5.2)
+	hud.set_objective("Babak 1 (Senja 18:10 WIB): Jalan ke ujung koridor, buka pintu Kamar 304, lalu minum teh hangat di meja belajar [E].")
 
 
 func _begin_act1() -> void:
 	state = "ACT1_LAPTOP"
+	_sim_minutes = 23 * 60 + 20
+	world.set_time_of_day("night")
+	room_door_open = false
+	world.set_room_door_open(false)
+	_set_int("ep2_room_door", true, "Buka Pintu Kamar 304")
+	player.set_spawn(Vector3(0.55, 0.0, -0.55), -PI * 0.5, -0.05)
 	player.controls_enabled = true
 	if not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_set_int("ep2_laptop", true)
-	hud.show_subtitle("Malam kemarau sunyi sekali... cuma suara jangkrik di luar. Selesaikan revisi di laptop dulu.", 4.6)
-	hud.set_objective("Babak 1 (Malam Bulan Pucat): Selesaikan revisi skripsi di Laptop [E].")
+	hud.show_subtitle("23:20 WIB. Malam kemarau sunyi sekali... cuma suara jangkrik di luar. Selesaikan revisi BAB IV di laptop dulu.", 4.8)
+	hud.set_objective("Babak 2 (Malam Kemarau): Selesaikan revisi skripsi di Laptop [E].")
 	_push_chat("them", "Nad, aku udah di kereta pulang kampung nih. Lantai 2 beneran cuma kamu sendirian ya malam ini? Udara lagi panas kering banget.", ["Iya Din, lantai 2 kosong melompong.", "Iya nih, aku lagi nyelesain revisi dulu."], "ep2_dina1")
 
 
@@ -281,7 +319,7 @@ func choose_phone_reply(idx: int) -> void:
 	messages.append({"sender": "me", "text": active_replies[idx]})
 	active_replies = []
 	hud.render_phone(messages, active_replies)
-	sound.play_2d("sfx_interact_click", -5.0)
+	sound.play_2d("sfx_phone_sent", -4.0)
 
 	if _reply_ctx == "ep2_help_choice":
 		called_pak_rt = (idx == 0)
@@ -351,6 +389,17 @@ func trigger_interact() -> void:
 		return
 
 	match id:
+		"ep2_tea":
+			drank_evening_tea = true
+			_set_int("ep2_tea", false)
+			sound.play_2d("sfx_coffee_pour", -2.5)
+			hud.show_subtitle("Sruput... Teh hangat bikin capek bimbingan agak reda. Saatnya duduk kerjain revisi BAB IV sampai malam.", 4.2)
+			_interlude_next = "nightfall"
+			state = "INTRO"
+			_intro_chars = 0.0
+			player.controls_enabled = false
+			hud.show_intro("")
+
 		"ep2_laptop":
 			_set_int("ep2_laptop", false)
 			sound.play_2d("sfx_interact_click", -3.0)
@@ -438,6 +487,15 @@ func trigger_interact() -> void:
 			)
 
 		"ep2_room_door":
+			if state == "ACT0_EVENING_RETURN" and not unlocked_evening_door:
+				unlocked_evening_door = true
+				room_door_open = true
+				world.set_room_door_open(true)
+				sound.play_2d("sfx_keys_jingle", -2.5)
+				sound.play_3d(world, Vector3(1.15, 1.2, 2.5), "sfx_door_open", -2.0)
+				_set_int("ep2_room_door", true, "Tutup Pintu Kamar 304")
+				hud.show_subtitle("Akhirnya sampai kamar... langsung seduh teh hangat di meja belajar dulu.", 4.2)
+				return
 			if state == "ACT5_RESCUE_ARRIVED":
 				world.set_room_door_open(true)
 				sound.play_2d("sfx_interact_click", -2.0)
@@ -519,8 +577,9 @@ func _trigger_act5_blackout() -> void:
 
 	intruder.visible = true
 	intruder.global_position = Vector3(1.15, 0.0, 3.45)
+	intruder.set_sneak_mode(true)
 	intruder.set_flashlight_on(true, 6.4)
-	intruder.play_anim("Walk", 0.1)
+	intruder.play_anim("Sneak", 0.15)
 
 	hud.show_subtitle("JEGLEK!! MCB lantai 2 dimatikan dan pintu berhasil didobrak! SEMBUNYI SEKARANG!", 5.5)
 	hud.set_objective("Babak 5 (Klimaks): Matikan HP, jongkok [C], dan SEMBUNYI (Lemari / Kolong Kasur / Kamar Mandi)!")
@@ -610,14 +669,15 @@ func update_episode(delta: float) -> void:
 		hud.set_clock("%02d:%02d WIB  |  KAMAR 304 (KEMARAU)  |  BUKTI %d/3" % [hh, mm, evidence_count])
 
 	if state == "INTRO":
-		_intro_chars += delta * 36.0
+		var txt := NIGHTFALL_TEXT if _interlude_next == "nightfall" else INTRO_TEXT
+		_intro_chars += delta * 38.0
 		_intro_blip_acc += delta
-		var count := mini(int(_intro_chars), INTRO_TEXT.length())
-		hud.show_intro(INTRO_TEXT.substr(0, count))
-		if count < INTRO_TEXT.length() and _intro_blip_acc >= 0.085:
+		var count := mini(int(_intro_chars), txt.length())
+		hud.show_intro(txt.substr(0, count))
+		if count < txt.length() and _intro_blip_acc >= 0.085:
 			_intro_blip_acc = 0.0
 			sound.play_2d("sfx_text_blip", -10.0, 0.08)
-		if _intro_chars > INTRO_TEXT.length() + 90.0:
+		if _intro_chars > txt.length() + 90.0:
 			skip_intro()
 		return
 

@@ -2,6 +2,7 @@ class_name SoundManager
 extends Node
 
 const AUDIO_DIR := "res://assets/audio/"
+const AUDIO_CC0_DIR := "res://assets/audio_cc0/"
 
 var _streams: Dictionary = {}
 var _amb_rain: AudioStreamPlayer
@@ -64,7 +65,22 @@ func _load_stream(name: String, loop: bool) -> AudioStream:
 	var key := name + ("_loop" if loop else "")
 	if _streams.has(key):
 		return _streams[key]
-	var s: AudioStream = load(AUDIO_DIR + name + ".wav")
+	# Prefer real CC0 Freesound .mp3 recordings first for authentic footsteps, rain, knocks, and UI pings!
+	var mp3_path := AUDIO_CC0_DIR + name + ".mp3"
+	if ResourceLoader.exists(mp3_path):
+		var s_mp3: AudioStream = load(mp3_path)
+		if s_mp3 is AudioStreamMP3 and loop:
+			var dup_mp3 := (s_mp3 as AudioStreamMP3).duplicate() as AudioStreamMP3
+			dup_mp3.loop = true
+			_streams[key] = dup_mp3
+			return dup_mp3
+		_streams[key] = s_mp3
+		return s_mp3
+
+	var wav_path := AUDIO_DIR + name + ".wav"
+	if not ResourceLoader.exists(wav_path):
+		return null
+	var s: AudioStream = load(wav_path)
 	if s is AudioStreamWAV and loop:
 		var dup := (s as AudioStreamWAV).duplicate() as AudioStreamWAV
 		dup.loop_mode = AudioStreamWAV.LOOP_FORWARD

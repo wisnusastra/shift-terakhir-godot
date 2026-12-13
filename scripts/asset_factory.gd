@@ -4,8 +4,12 @@ extends RefCounted
 const TEX_DIR := "res://assets/textures/"
 const PSX_TEX_DIR := "res://assets/psx/textures/"
 const PSX_CHAR_DIR := "res://assets/psx/characters/"
+const PSX_RIG_DIR := "res://assets/psx/rigged/"
+const PSX_WORLD_DIR := "res://assets/psx/world/"
+const PSX_DETAIL_DIR := "res://assets/psx/details/"
 const PSX_PROP_DIR := "res://assets/psx/props/"
 const PSX_SKY_HDR := "res://assets/psx/sky/psx_nightsky.hdr"
+const PSX_DAYSKY_HDR := "res://assets/psx/sky/psx_daysky.hdr"
 const MODEL_DIR := "res://assets/models/"
 
 static var _tex_cache: Dictionary = {}
@@ -129,6 +133,64 @@ static func make_psx_night_sky() -> Sky:
 		sky_mat.energy_multiplier = 0.65
 	sky.sky_material = sky_mat
 	return sky
+
+
+static func make_psx_day_sky(energy := 0.85) -> Sky:
+	var sky := Sky.new()
+	var sky_mat := PanoramaSkyMaterial.new()
+	var hdr: Texture2D = load_tex(PSX_DAYSKY_HDR)
+	if hdr != null:
+		sky_mat.panorama = hdr
+		sky_mat.energy_multiplier = energy
+	sky.sky_material = sky_mat
+	return sky
+
+
+static func _apply_psx_filter_recursive(root: Node) -> void:
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				for s in range(mi.mesh.get_surface_count()):
+					var m := mi.mesh.surface_get_material(s)
+					if m is StandardMaterial3D:
+						var dup := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+						dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+						dup.roughness = maxf(dup.roughness, 0.72)
+						mi.set_surface_override_material(s, dup)
+		for child in cur.get_children():
+			stack.append(child)
+
+
+static func spawn_psx_rigged(filename: String) -> Node3D:
+	var sc: PackedScene = load(PSX_RIG_DIR + filename)
+	if sc == null:
+		return Node3D.new()
+	var root := sc.instantiate() as Node3D
+	_apply_psx_filter_recursive(root)
+	return root
+
+
+static func spawn_psx_world(filename: String, uniform_scale := 1.0) -> Node3D:
+	var sc: PackedScene = load(PSX_WORLD_DIR + filename)
+	if sc == null:
+		return Node3D.new()
+	var root := sc.instantiate() as Node3D
+	root.scale = Vector3.ONE * uniform_scale
+	_apply_psx_filter_recursive(root)
+	return root
+
+
+static func spawn_psx_detail(filename: String, uniform_scale := 1.0) -> Node3D:
+	var sc: PackedScene = load(PSX_DETAIL_DIR + filename)
+	if sc == null:
+		return Node3D.new()
+	var root := sc.instantiate() as Node3D
+	root.scale = Vector3.ONE * uniform_scale
+	_apply_psx_filter_recursive(root)
+	return root
 
 
 static func add_contact_shadow(parent: Node3D, width: float, depth: float, pos := Vector3.ZERO) -> MeshInstance3D:

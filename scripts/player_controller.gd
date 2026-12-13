@@ -65,7 +65,7 @@ func _ready() -> void:
 	camera = Camera3D.new()
 	camera.fov = 68.0
 	camera.near = 0.06
-	camera.far = 75.0
+	camera.far = 180.0
 	camera.current = true
 	head_pivot.add_child(camera)
 
@@ -268,6 +268,12 @@ func _physics_process(delta: float) -> void:
 	velocity.z = lerpf(velocity.z, target_vel.z, minf(1.0, delta * accel))
 	velocity.y = 0.0
 	move_and_slide()
+	# Physically nudge RigidBody3D props (like paint buckets!) when bumping into them!
+	for i in range(get_slide_collision_count()):
+		var col := get_slide_collision(i)
+		var rb := col.get_collider() as RigidBody3D
+		if rb != null:
+			rb.apply_central_impulse(-col.get_normal() * 1.45)
 	global_position.y = 0.0
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()

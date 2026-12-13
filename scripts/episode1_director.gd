@@ -2,20 +2,42 @@ class_name Episode1Director
 extends Node
 
 const INTRO_TEXT := (
-	"Berdasarkan kisah shift malam di pinggir jalan raya, November 2023.\n\n"
-	+ "Malam itu langit masih cerah, udara kemarau dingin dan jalanan luar kota nyaris mati.\n"
-	+ "Aku cuma niat menggantikan shift Rian sampai subuh demi tambahan bayar kos...\n"
-	+ "Andai malam itu aku lebih cepat sadar kenapa motor hitam itu tidak pernah pergi."
+	"Berdasarkan kisah nyata pekerja shift malam di pinggir kota, November 2023.\n\n"
+	+ "Sore itu jam 16:30 WIB, langit masih terang saat pesan Rian masuk minta tukar shift malam.\n"
+	+ "Aku cuma berniat menyeduh kopi, ambil kunci motor, dan berangkat ke Jaya Mart seperti biasa...\n"
+	+ "Andai aku tahu malam itu akan jadi shift terakhirku."
+)
+
+const COMMUTE_TEXT := (
+	"18:45 WIB — PERJALANAN MENUJU JAYA MART\n\n"
+	+ "Langit senja mulai gelap saat motor matic-ku melaju menyusuri jalan raya pinggir kota.\n"
+	+ "Lampu neon biru-merah 'JAYA MART 24 JAM' sudah terlihat di ujung tikungan.\n"
+	+ "Rian masih menunggu di meja kasir untuk serah terima shift..."
+)
+
+const MIDNIGHT_TEXT := (
+	"00:30 WIB — TENGAH MALAM\n\n"
+	+ "Rian sudah pulang sejak petang. Pelanggan makin jarang lewat dan jalan raya mulai lengang.\n"
+	+ "Langit malam cerah berbintang — udara dingin masuk setiap kali pintu kaca terbuka.\n"
+	+ "Waktunya beres-beres stok gudang dan mengecek pintu belakang..."
 )
 
 var world: StoreWorld
+var home_world: HomeWorld
 var player: PlayerController
 var hud: HudManager
 var sound: SoundManager
 
+var rian: NpcActor
 var hendra: NpcActor
 var sari: NpcActor
 var intruder: NpcActor
+
+var in_home := false
+var home_alarm_off := false
+var home_drank_coffee := false
+var home_took_key := false
+var _interlude_next := ""
 
 var state := "IDLE"
 var power_on := true
@@ -78,18 +100,23 @@ func setup(p_world: StoreWorld, p_player: PlayerController, p_hud: HudManager, p
 	hud = p_hud
 	sound = p_sound
 
+	rian = NpcActor.new()
+	rian.setup("rigged:psx_rian.glb", "", "", false, false)
+	rian.visible = false
+	world.add_child(rian)
+
 	hendra = NpcActor.new()
-	hendra.setup("psx:Character#3", "", "", false, false)
+	hendra.setup("rigged:psx_hendra.glb", "", "", false, false)
 	hendra.visible = false
 	world.add_child(hendra)
 
 	sari = NpcActor.new()
-	sari.setup("psx:Character#4", "", "", false, false)
+	sari.setup("rigged:psx_sari.glb", "", "", false, false)
 	sari.visible = false
 	world.add_child(sari)
 
 	intruder = NpcActor.new()
-	intruder.setup("psx:Character#2", "", "", true, true)
+	intruder.setup("rigged:psx_intruder.glb", "", "", true, true)
 	intruder.visible = false
 	world.add_child(intruder)
 
@@ -99,14 +126,24 @@ func setup(p_world: StoreWorld, p_player: PlayerController, p_hud: HudManager, p
 
 func _register_interactables() -> void:
 	interactables = [
+		# Act 0 — Daily Life at Home (HomeWorld, 16:30 WIB Afternoon!)
+		{"id": "home_alarm", "pos": Vector3(-1.55, 0.72, 2.35), "label": "Matikan Jam Alarm (16:30 WIB)", "enabled": false, "dist": 2.4},
+		{"id": "home_coffee", "pos": Vector3(2.75, 0.92, 0.72), "label": "Seduh & Minum Kopi Sore", "enabled": false, "dist": 2.4},
+		{"id": "home_key", "pos": Vector3(-1.55, 0.85, -2.52), "label": "Ambil Kunci Motor di Meja", "enabled": false, "dist": 2.4},
+		{"id": "home_door", "pos": Vector3(0.0, 1.15, -3.0), "label": "Buka Pintu Depan Rumah", "enabled": false, "dist": 2.6},
+		{"id": "home_scooter", "pos": Vector3(1.65, 0.8, -6.4), "label": "Naik Motor — Berangkat ke Jaya Mart", "enabled": false, "dist": 3.0},
+		# Act 1 — Evening Handover with Rian (StoreWorld, 18:45 WIB)
+		{"id": "rian_talk", "pos": Vector3(-1.4, 1.25, -2.5), "label": "Ngobrol Serah Terima Shift dengan Rian", "enabled": false, "dist": 2.8},
+		# Acts 2-5 — Midnight Shift, Investigation & Horror Climax
 		{"id": "logbook", "pos": Vector3(-2.58, 1.08, -1.62), "label": "Baca Buku Log Shift Malam", "enabled": false, "dist": 2.4},
+		{"id": "store_coffee", "pos": Vector3(-1.85, 0.92, 5.05), "label": "Minum Kopi Hangat di Gudang", "enabled": false, "dist": 2.4},
 		{"id": "box_backroom", "pos": Vector3(0.25, 0.4, 4.65), "label": "Ambil Kardus Minuman", "enabled": false, "dist": 2.4},
 		{"id": "rear_door_check", "pos": Vector3(2.8, 1.0, 5.75), "label": "Periksa Pintu Belakang & Ember", "enabled": false, "dist": 2.6},
 		{"id": "fridge_restock", "pos": Vector3(3.0, 1.1, 1.3), "label": "Taruh Kardus di Kulkas", "enabled": false, "dist": 2.6},
 		{"id": "trash_indoor", "pos": Vector3(-4.25, 0.4, 0.95), "label": "Ambil Kantong Sampah", "enabled": false, "dist": 2.4},
 		{"id": "dumpster_out", "pos": Vector3(-6.2, 0.7, -8.4), "label": "Buang Sampah ke Bak Luar", "enabled": false, "dist": 2.8},
 		{"id": "cig_clue", "pos": Vector3(-5.1, 0.15, -7.2), "label": "Periksa Puntung Rokok Menyala", "enabled": false, "dist": 2.5},
-		{"id": "office_report", "pos": Vector3(-2.65, 0.9, 5.22), "label": "Baca Berkas Laporan CCTV Cabang Timur", "enabled": false, "dist": 2.5},
+		{"id": "office_report", "pos": Vector3(-2.68, 0.9, 5.22), "label": "Baca Berkas Laporan CCTV Cabang Timur", "enabled": false, "dist": 2.5},
 		{"id": "spare_key", "pos": Vector3(-2.12, 0.9, 5.22), "label": "Ambil Kunci Cadangan Kasir", "enabled": false, "dist": 2.5},
 		{"id": "cashier_scan", "pos": Vector3(-2.45, 1.15, -2.55), "label": "Scan Barang Pelanggan", "enabled": false, "dist": 2.6},
 		{"id": "cctv_monitor", "pos": Vector3(-2.52, 1.2, -3.15), "label": "Cek Monitor CCTV 4-Channel", "enabled": true, "dist": 2.5},
@@ -141,17 +178,42 @@ func _set_weather(weather: String) -> void:
 
 func start_episode() -> void:
 	_reset_state()
+	_mount_home_world()
 	state = "INTRO"
+	_interlude_next = "home_start"
 	_intro_chars = 0.0
 	player.controls_enabled = false
-	player.set_spawn(Vector3(-3.35, 0.0, -2.55), -PI * 0.5, -0.04)
-	sound.start_ambience(true, "clear_night")
-	world.set_weather("clear_night")
+	player.set_spawn(Vector3(-1.45, 0.0, 1.35), 0.25, -0.05)
+	sound.start_ambience(false, "clear_night", "indoor")
 	hud.show_title(false)
 	hud.show_intro("")
 
 
+func _mount_home_world() -> void:
+	in_home = true
+	world.visible = false
+	world.process_mode = Node.PROCESS_MODE_DISABLED
+	if home_world != null:
+		home_world.queue_free()
+	home_world = HomeWorld.new()
+	get_parent().add_child(home_world)
+
+
+func _unmount_home_world() -> void:
+	in_home = false
+	if home_world != null:
+		home_world.queue_free()
+		home_world = null
+	world.visible = true
+	world.process_mode = Node.PROCESS_MODE_INHERIT
+
+
 func _reset_state() -> void:
+	_unmount_home_world()
+	home_alarm_off = false
+	home_drank_coffee = false
+	home_took_key = false
+	_interlude_next = ""
 	power_on = true
 	flicker_active = false
 	police_active = false
@@ -171,7 +233,7 @@ func _reset_state() -> void:
 	dialogue_step = 0
 	_pending_doc_callback = ""
 
-	_sim_minutes = 30  # 00:30 WIB
+	_sim_minutes = 16 * 60 + 30  # Starts 16:30 WIB afternoon at Home!
 	_sim_sec = 0.0
 	_breath_stamina = 1.0
 	_unheld_danger = 0.0
@@ -181,12 +243,14 @@ func _reset_state() -> void:
 	unread_chat = false
 	_reply_context = ""
 
+	world.set_time_of_day("night")
 	world.set_weather("clear_night")
 	world.set_power_on(true)
 	world.set_door_open("front", false)
 	world.set_door_open("backroom", false)
 	world.set_door_open("rear", false)
 	world.set_front_locked(false)
+	world.reset_rear_bucket()
 	world.restock_box_backroom.visible = true
 	world.restock_box_fridge.visible = false
 	world.trash_bag_indoor.visible = true
@@ -197,9 +261,11 @@ func _reset_state() -> void:
 	world.cigarette_clue_node.visible = false
 	world.spare_key_node.visible = true
 
+	rian.visible = false
 	hendra.visible = false
 	sari.visible = false
 	intruder.visible = false
+	intruder.set_sneak_mode(false)
 	intruder.set_flashlight_on(false)
 
 	player.set_box_visible(false)
@@ -214,30 +280,104 @@ func _reset_state() -> void:
 	sound.set_heartbeat(0.0)
 	sound.set_police_siren(false)
 
-	for id in ["logbook", "box_backroom", "rear_door_check", "fridge_restock", "trash_indoor", "dumpster_out", "cig_clue", "office_report", "spare_key", "cashier_scan", "scooter_clue"]:
+	for id in ["home_alarm", "home_coffee", "home_key", "home_door", "home_scooter", "rian_talk", "logbook", "store_coffee", "box_backroom", "rear_door_check", "fridge_restock", "trash_indoor", "dumpster_out", "cig_clue", "office_report", "spare_key", "cashier_scan", "scooter_clue", "cctv_monitor", "front_door", "backroom_door"]:
 		_set_int(id, false)
-	_set_int("front_door", true, "Buka Pintu Depan")
-	_set_int("backroom_door", true, "Buka Pintu Gudang")
 	for spot in world.hiding_spots:
 		_set_int(spot["id"], false)
+
+
+func _show_interlude(next_tag: String) -> void:
+	_interlude_next = next_tag
+	state = "INTRO"
+	_intro_chars = 0.0
+	player.controls_enabled = false
+	hud.set_phone_open(false)
+	hud.show_intro("")
+
+
+func _current_intro_text() -> String:
+	if _interlude_next == "commute_done":
+		return COMMUTE_TEXT
+	elif _interlude_next == "midnight_start":
+		return MIDNIGHT_TEXT
+	return INTRO_TEXT
 
 
 func skip_intro() -> void:
 	if state != "INTRO":
 		return
 	hud.hide_intro()
-	_begin_act1()
+	match _interlude_next:
+		"commute_done":
+			_begin_evening_handover()
+		"midnight_start":
+			_begin_midnight_act2()
+		_:
+			_begin_home_act0()
 
 
-func _begin_act1() -> void:
-	state = "ACT1_LOGBOOK"
+func _begin_home_act0() -> void:
+	state = "ACT0_HOME_ROUTINE"
+	_sim_minutes = 16 * 60 + 30
 	player.controls_enabled = true
 	if not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_set_int("home_alarm", true)
+	_set_int("home_coffee", true)
+	_set_int("home_key", true)
+	_set_int("home_door", true, "Buka Pintu Depan Rumah")
+	sound.play_3d(home_world, Vector3(-1.55, 0.72, 2.35), "sfx_alarm_clock", -2.0, 12.0)
+	hud.show_subtitle("16:30 WIB... Alarm sore bunyi. Matikan alarm, seduh kopi dulu, dan cek HP.", 5.2)
+	_push_chat("them", "Dik!! Sori banget mendadak, ibuku masuk UGD... bisa gantiin shift malamku di Jaya Mart nanti jam 7 nggak? Aku tunggu di toko buat serah terima ya.", ["Bisa Yan, tenang aja. Aku siap-siap & ngopi dulu di rumah.", "Waduh semoga cepat sembuh Yan! Aku langsung otw bentar lagi."], "home_chat")
+	hud.set_objective("Babak 1 (Sore di Rumah): Matikan alarm, minum kopi sore, dan ambil Kunci Motor di meja depan [E].")
+
+
+func _begin_evening_handover() -> void:
+	_unmount_home_world()
+	state = "ACT1_EVENING_HANDOVER"
+	_sim_minutes = 18 * 60 + 45
+	world.set_time_of_day("evening")
+	world.set_weather("clear_night")
+	sound.start_ambience(true, "clear_night", "indoor")
+	player.set_spawn(Vector3(0.0, 0.0, -7.8), 0.0, -0.02)
+	player.controls_enabled = true
+	if not DisplayServer.is_touchscreen_available():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+	for id in ["home_alarm", "home_coffee", "home_key", "home_door", "home_scooter"]:
+		_set_int(id, false)
+	_set_int("front_door", true, "Buka Pintu Depan")
+	_set_int("backroom_door", true, "Buka Pintu Gudang")
+	_set_int("cctv_monitor", true)
+	_set_int("rian_talk", true)
+
+	rian.visible = true
+	rian.global_position = Vector3(-1.35, 0.0, -2.45)
+	rian.face_point(Vector3(0.0, 0.0, -5.8), 1.0, 100.0)
+	rian.play_anim("Idle", 0.0)
+	hud.show_subtitle("Sampai di Jaya Mart. Langit senja masih jingga... Rian sudah menunggu di dekat kasir.", 4.8)
+	hud.set_objective("Babak 2 (Senja 18:45 WIB): Masuk toko dan temui Rian di Meja Kasir untuk serah terima shift [E].")
+
+
+func _begin_midnight_act2() -> void:
+	state = "ACT1_LOGBOOK"
+	_sim_minutes = 0 * 60 + 30
+	world.set_time_of_day("night")
+	world.set_weather("clear_night")
+	sound.start_ambience(true, "clear_night", "indoor")
+	player.set_spawn(Vector3(-3.35, 0.0, -2.55), -PI * 0.5, -0.04)
+	player.controls_enabled = true
+	if not DisplayServer.is_touchscreen_available():
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	rian.visible = false
+	world.set_door_open("front", false)
+	front_door_open = false
+	_set_int("rian_talk", false)
 	_set_int("logbook", true)
-	hud.show_subtitle("Malam cerah tanpa hujan, tapi jalan raya luar kota sepi sekali. Cek buku log shift di meja kasir dulu.", 5.0)
-	_push_chat("them", "Dik, makasih banget udah gantiin shift malam! Cek Buku Log merah di meja kasir ya, sama tolong restock air mineral dari gudang & cek pintu belakang.", ["Siap aman Yan, baru mulai nih.", "Oke, langsung aku cek bukunya."], "act1_start")
-	hud.set_objective("Babak 1 (Malam Cerah): Baca Buku Log Shift Malam di meja kasir [E].")
+	_set_int("store_coffee", true)
+	hud.show_subtitle("00:30 WIB. Malam cerah berbintang, tapi jalan raya luar kota mulai sepi. Cek Buku Log merah di meja kasir dulu.", 5.2)
+	_push_chat("them", "Dik, aku udah sampai rumah sakit nih. Jangan lupa baca Buku Log merah di meja kasir ya, sama cek ember penahan pintu gudang belakang.", ["Siap aman Yan, baru mau aku baca bukunya.", "Oke Yan, fokus jaga ibu aja. Toko aman."], "act1_start")
+	hud.set_objective("Babak 3 (Malam Cerah): Baca Buku Log Shift Malam di meja kasir [E].")
 
 
 func _open_doc(title: String, body: String, callback := "") -> void:
@@ -306,7 +446,7 @@ func choose_phone_reply(idx: int) -> void:
 	messages.append({"sender": "me", "text": chosen})
 	active_replies = []
 	hud.render_phone(messages, active_replies)
-	sound.play_2d("sfx_interact_click", -5.0)
+	sound.play_2d("sfx_phone_sent", -4.0)
 	if _reply_context == "scooter_report":
 		evidence_count += 1
 		hud.show_subtitle("Info motor & bukti sudah dikirim ke Rian! Sekarang kunci pintu depan dan cek Monitor CCTV!", 5.0)
@@ -317,9 +457,30 @@ func choose_phone_reply(idx: int) -> void:
 
 
 func choose_dialogue(idx: int) -> void:
-	sound.play_2d("sfx_interact_click", -5.0)
+	sound.play_2d("sfx_phone_sent", -4.0)
 
 	# Multi-step rich Fears-to-Fathom dialogues!
+	if state == "ACT1_RIAN_DIALOGUE":
+		if dialogue_step == 0:
+			dialogue_step = 1
+			hud.show_dialogue(
+				"Rian (Shift Sore)",
+				"Oh iya Dik, pintu besi belakang agak macet jadi kuganjel pakai ember cat di gudang. Nanti kalau udah jam 12 ke atas, baca Buku Log merah ya — ada info dari cabang Timur.",
+				["Siap Yan, nanti aku cek semuanya. Hati-hati di jalan!", "Emang ada apa di cabang Timur Yan?"]
+			)
+		else:
+			dialogue_step = 0
+			hud.hide_dialogue()
+			player.controls_enabled = true
+			if not DisplayServer.is_touchscreen_available():
+				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			state = "ACT1_RIAN_LEAVE"
+			world.set_door_open("front", true)
+			sound.play_3d(world, Vector3(0.0, 2.4, -5.8), "sfx_door_chime", -1.5)
+			hud.show_subtitle("Rian: \"Nanti kebaca kok di Buku Log. Makasih banyak ya Dik! Aku duluan!\"", 4.5)
+			hud.set_objective("Rian sedang pulang... tunggu sebentar sebelum shift malam dimulai.")
+		return
+
 	if state == "ACT1_HENDRA_TALK":
 		if dialogue_step == 0:
 			dialogue_step = 1
@@ -418,6 +579,58 @@ func trigger_interact() -> void:
 		return
 
 	match id:
+		"home_alarm":
+			home_alarm_off = true
+			_set_int("home_alarm", false)
+			sound.play_2d("sfx_interact_click", -2.0)
+			hud.show_subtitle("Alarm dimatikan. Seduh kopi dulu di meja dapur sebelum ambil kunci motor.", 4.0)
+			_check_home_ready()
+
+		"home_coffee":
+			home_drank_coffee = true
+			_set_int("home_coffee", false)
+			sound.play_2d("sfx_coffee_pour", -2.5)
+			hud.show_subtitle("Sruput... Kopi hitam hangat lumayan bikin melek buat begadang sampai subuh.", 4.2)
+			_check_home_ready()
+
+		"home_key":
+			home_took_key = true
+			if home_world != null and home_world.house_key_node != null:
+				home_world.house_key_node.visible = false
+			_set_int("home_key", false)
+			sound.play_2d("sfx_keys_jingle", -2.0)
+			hud.show_subtitle("Kunci motor sudah di kantong. Tinggal buka pintu rumah & berangkat!", 4.0)
+			_check_home_ready()
+
+		"home_door":
+			if home_world != null:
+				var nxt := not home_world.front_door_open
+				home_world.set_front_door_open(nxt)
+				sound.play_3d(home_world, Vector3(0, 1.2, -3.0), "sfx_door_open", -2.0)
+				_set_int("home_door", true, "Tutup Pintu Rumah" if nxt else "Buka Pintu Depan Rumah")
+
+		"home_scooter":
+			sound.play_2d("sfx_scooter_engine", -2.0)
+			_show_interlude("commute_done")
+
+		"rian_talk":
+			_set_int("rian_talk", false)
+			state = "ACT1_RIAN_DIALOGUE"
+			dialogue_step = 0
+			player.controls_enabled = false
+			if not DisplayServer.is_touchscreen_available():
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			hud.show_dialogue(
+				"Rian (Shift Sore)",
+				"Untung banget lu bisa datang cepet Dik! Laci kasir udah gue hitung pas, stok galon aman, cuma air mineral di kulkas tinggal dikit.",
+				["Santai Yan, udah biasa jaga malam. Gimana kondisi ibumu?", "Oke siap, nanti habis jam 12 langsung aku beresin."]
+			)
+
+		"store_coffee":
+			_set_int("store_coffee", false)
+			sound.play_2d("sfx_coffee_pour", -2.5)
+			hud.show_subtitle("Kopi panas di ruang gudang... jam 1 pagi rasanya sunyi sekali di sini.", 4.0)
+
 		"logbook":
 			read_logbook = true
 			_set_int("logbook", false)
@@ -462,7 +675,7 @@ func trigger_interact() -> void:
 		"backroom_door":
 			backroom_door_open = not backroom_door_open
 			world.set_door_open("backroom", backroom_door_open)
-			sound.play_2d("sfx_interact_click", -4.0)
+			sound.play_3d(world, Vector3(0.0, 1.2, 2.2), "sfx_door_open", -3.0)
 			_set_int("backroom_door", true, "Tutup Pintu Gudang" if backroom_door_open else "Buka Pintu Gudang")
 
 		"front_door":
@@ -553,7 +766,7 @@ func trigger_interact() -> void:
 			took_spare_key = true
 			world.spare_key_node.visible = false
 			_set_int("spare_key", false)
-			sound.play_2d("sfx_interact_click", -2.0)
+			sound.play_2d("sfx_keys_jingle", -2.0)
 			hud.show_subtitle("Kunci cadangan pintu depan & gudang diamankan.", 3.5)
 			if read_office_report:
 				_advance_to_act3_intruder()
@@ -652,8 +865,7 @@ func _trigger_act5_blackout() -> void:
 	world.set_power_on(false)
 	world.set_door_open("rear", true)
 	world.set_door_open("backroom", true)
-	world.rear_bucket_node.position = Vector3(2.2, 0.16, 4.9)
-	world.rear_bucket_node.rotation_degrees.z = 82.0
+	world.knock_rear_bucket_physically()
 	sound.set_power_state(false, true)
 	sound.play_3d(world, Vector3(2.8, 0.5, 5.5), "sfx_bucket_crash", 0.5, 22.0)
 	sound.play_3d(world, Vector3(4.8, 1.6, 4.4), "sfx_power_out", 1.0, 22.0)
@@ -665,8 +877,9 @@ func _trigger_act5_blackout() -> void:
 
 	intruder.visible = true
 	intruder.global_position = Vector3(2.8, 0.0, 6.2)
+	intruder.set_sneak_mode(true)
 	intruder.set_flashlight_on(true, 6.6)
-	intruder.play_anim("Walk", 0.1)
+	intruder.play_anim("Sneak", 0.15)
 
 	var survival_hint := "55 detik" if evidence_count >= 2 else "65 detik"
 	_push_chat("them", "DIK!! CCTV MATI SEMUA! Mobil patroli lagi ngebut ke Jaya Mart (" + survival_hint + ")! MATIIN HP, JONGKOK & SEMBUNYI SEKARANG!!")
@@ -739,17 +952,29 @@ func _trigger_good_ending() -> void:
 		)
 
 
-func update_episode(delta: float) -> void:
-	world.update_environment(delta, power_on, flicker_active, police_active)
+func _check_home_ready() -> void:
+	if home_took_key:
+		_set_int("home_scooter", true)
+		if home_alarm_off and home_drank_coffee:
+			hud.set_objective("Buka pintu rumah & naik Motor Matic di halaman untuk berangkat ke Jaya Mart [E].")
+		else:
+			hud.set_objective("Kunci motor sudah diambil! Boleh minum kopi dulu atau langsung keluar naik Motor [E].")
 
-	# Real-time indoor/outdoor acoustic occlusion based on player room location!
-	var pz: float = player.global_position.z
-	if pz < -6.0 or pz > 6.0:
-		sound.set_acoustic_zone("outdoor")
-	elif pz > 2.2:
-		sound.set_acoustic_zone("backroom")
+
+func update_episode(delta: float) -> void:
+	if in_home and home_world != null:
+		home_world.update_environment(delta)
+		sound.set_acoustic_zone("outdoor" if player.global_position.z < -3.0 else "indoor")
 	else:
-		sound.set_acoustic_zone("indoor")
+		world.update_environment(delta, power_on, flicker_active, police_active)
+		# Real-time indoor/outdoor acoustic occlusion based on player room location!
+		var pz: float = player.global_position.z
+		if pz < -6.0 or pz > 6.0:
+			sound.set_acoustic_zone("outdoor")
+		elif pz > 2.2:
+			sound.set_acoustic_zone("backroom")
+		else:
+			sound.set_acoustic_zone("indoor")
 
 	if state != "IDLE" and state != "INTRO" and state != "ENDED":
 		_sim_sec += delta * 2.0
@@ -758,18 +983,24 @@ func update_episode(delta: float) -> void:
 			_sim_minutes += 1
 		var hh := (_sim_minutes / 60) % 24
 		var mm := _sim_minutes % 60
-		var w_tag: String = str({"clear_night": "CERAH", "foggy_wind": "BERKABUT", "drizzle": "GERIMIS", "storm": "BADAI"}.get(world.current_weather, ""))
-		hud.set_clock("%02d:%02d WIB  |  JAYA MART (%s)  |  BUKTI %d/4" % [hh, mm, w_tag, evidence_count])
+		if in_home:
+			hud.set_clock("%02d:%02d WIB  |  RUMAH (SORE CERAH)" % [hh, mm])
+		elif world.time_of_day == "evening":
+			hud.set_clock("%02d:%02d WIB  |  JAYA MART (SENJA)" % [hh, mm])
+		else:
+			var w_tag: String = str({"clear_night": "CERAH", "foggy_wind": "BERKABUT", "drizzle": "GERIMIS", "storm": "BADAI"}.get(world.current_weather, ""))
+			hud.set_clock("%02d:%02d WIB  |  JAYA MART (%s)  |  BUKTI %d/4" % [hh, mm, w_tag, evidence_count])
 
 	if state == "INTRO":
-		_intro_chars += delta * 36.0
+		var txt := _current_intro_text()
+		_intro_chars += delta * 38.0
 		_intro_blip_acc += delta
-		var count := mini(int(_intro_chars), INTRO_TEXT.length())
-		hud.show_intro(INTRO_TEXT.substr(0, count))
-		if count < INTRO_TEXT.length() and _intro_blip_acc >= 0.085:
+		var count := mini(int(_intro_chars), txt.length())
+		hud.show_intro(txt.substr(0, count))
+		if count < txt.length() and _intro_blip_acc >= 0.085:
 			_intro_blip_acc = 0.0
 			sound.play_2d("sfx_text_blip", -10.0, 0.08)
-		if _intro_chars > INTRO_TEXT.length() + 90.0:
+		if _intro_chars > txt.length() + 90.0:
 			skip_intro()
 		return
 
@@ -791,6 +1022,12 @@ func update_episode(delta: float) -> void:
 	_update_focus()
 
 	match state:
+		"ACT1_RIAN_LEAVE":
+			if rian.move_towards(Vector3(0.0, 0.0, -9.8), 1.48, delta, sound, world):
+				rian.visible = false
+				world.set_door_open("front", false)
+				_show_interlude("midnight_start")
+
 		"ACT1_HENDRA_ENTER":
 			if hendra.move_towards(Vector3(-1.3, 0.0, -2.55), 1.45, delta, sound, world):
 				hendra.face_point(Vector3(-3.0, 0.0, -2.55), delta, 12.0)

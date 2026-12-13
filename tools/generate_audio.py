@@ -70,25 +70,43 @@ def make_loop_seamless(x: np.ndarray, fade_sec: float = 0.35) -> np.ndarray:
 
 
 def gen_rain_canopy():
-    rng = np.random.default_rng(101)
-    dur = 8.4
+    """Soft, natural, organic rainfall without harsh static or synthetic sine pings."""
+    rng = np.random.default_rng(205)
+    dur = 11.2
     n = int(SR * dur)
+    t = np.linspace(0, dur, n, endpoint=False)
     white = rng.standard_normal(n)
-    # Deep steady rain roar + tin canopy sizzle
-    roar = lowpass(white, 420.0) * 0.55
-    mid = bandpass(white, 700.0, 3200.0) * 0.32
-    sizzle = bandpass(white, 3400.0, 7500.0) * 0.14
-    y = roar + mid + sizzle
-    # Individual heavy rain droplets hitting tin canopy
-    t_drop = np.linspace(0, 0.035, int(SR * 0.035), endpoint=False)
-    for _ in range(380):
-        pos = rng.integers(0, n - len(t_drop))
-        freq = rng.uniform(950.0, 2900.0)
-        amp = rng.uniform(0.03, 0.14)
-        drop = np.sin(2 * np.pi * freq * t_drop) * np.exp(-t_drop * rng.uniform(110, 210)) * amp
-        y[pos:pos + len(t_drop)] += drop
-    y = make_loop_seamless(y, 0.4)
-    save_wav("amb_rain_canopy", y * 0.55)
+
+    # True warm pink-ish rain bed (cascaded soft lowpass, zero harsh >2.4kHz static hiss)
+    pink = np.zeros(n)
+    b0 = b1 = b2 = b3 = 0.0
+    for i in range(n):
+        w = white[i]
+        b0 = 0.997 * b0 + w * 0.029
+        b1 = 0.985 * b1 + w * 0.032
+        b2 = 0.950 * b2 + w * 0.048
+        b3 = 0.850 * b3 + w * 0.080
+        pink[i] = b0 + b1 + b2 + b3
+
+    # Warm distant rain wash (two gentle passes -> 12dB/oct natural roll-off)
+    bed_low = lowpass(lowpass(pink, 380.0), 420.0) * 0.55
+    bed_mid = lowpass(highpass(pink, 260.0), 1850.0) * 0.42
+    # Gentle organic swell so it never sounds mechanical
+    swell = 0.90 + 0.06 * np.sin(2 * np.pi * (1.0 / dur) * t) + 0.04 * np.sin(2 * np.pi * (2.0 / dur) * t + 1.1)
+    y = (bed_low + bed_mid) * swell
+
+    # Natural soft raindrop patters made from tiny band-limited noise bursts (NO sine waves!)
+    drop_len = int(SR * 0.022)
+    t_d = np.linspace(0, 0.022, drop_len, endpoint=False)
+    for _ in range(220):
+        pos = rng.integers(0, n - drop_len)
+        burst = lowpass(rng.standard_normal(drop_len), rng.uniform(650.0, 1450.0))
+        env = np.exp(-t_d * rng.uniform(180.0, 320.0)) * np.sin(np.pi * t_d / 0.022)
+        y[pos:pos + drop_len] += burst * env * rng.uniform(0.05, 0.14)
+
+    y = lowpass(y, 2600.0)
+    y = make_loop_seamless(y, 0.6)
+    save_wav("amb_rain_canopy", y * 0.42)
 
 
 def gen_fridge_hum():

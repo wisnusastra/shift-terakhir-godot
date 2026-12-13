@@ -2,20 +2,55 @@ class_name AssetFactory
 extends RefCounted
 
 const TEX_DIR := "res://assets/textures/"
+const PSX_TEX_DIR := "res://assets/psx/textures/"
+const PSX_CHAR_DIR := "res://assets/psx/characters/"
+const PSX_PROP_DIR := "res://assets/psx/props/"
+const PSX_SKY_HDR := "res://assets/psx/sky/psx_nightsky.hdr"
 const MODEL_DIR := "res://assets/models/"
 
 static var _tex_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
+static var _psx_char_mesh_cache: Dictionary = {}
 
 
 static func load_tex(filename: String) -> Texture2D:
 	if _tex_cache.has(filename):
 		return _tex_cache[filename]
-	var path := TEX_DIR + filename
+	var path := filename if filename.begins_with("res://") else (TEX_DIR + filename)
 	var tex: Texture2D = load(path)
 	if tex != null:
 		_tex_cache[filename] = tex
 	return tex
+
+
+static func make_psx_texture_material(
+	res_path: String,
+	uv_scale := Vector3.ONE,
+	roughness := 0.86,
+	metallic := 0.02,
+	emission_energy := 0.0,
+	emission_tint := Color(1, 1, 1)
+) -> StandardMaterial3D:
+	var key := "psx_%s_%s_%.2f_%.2f" % [res_path, str(uv_scale), roughness, emission_energy]
+	if _mat_cache.has(key):
+		return _mat_cache[key]
+	var mat := StandardMaterial3D.new()
+	var tex := load_tex(res_path)
+	if tex != null:
+		mat.albedo_texture = tex
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	mat.uv1_scale = uv_scale
+	mat.roughness = roughness
+	mat.metallic = metallic
+	if emission_energy > 0.001:
+		mat.emission_enabled = true
+		mat.emission = emission_tint
+		mat.emission_energy_multiplier = emission_energy
+		if tex != null:
+			mat.emission_texture = tex
+			mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+	_mat_cache[key] = mat
+	return mat
 
 
 static func make_pbr_material(
@@ -85,6 +120,17 @@ static func make_solid_material(
 	return mat
 
 
+static func make_psx_night_sky() -> Sky:
+	var sky := Sky.new()
+	var sky_mat := PanoramaSkyMaterial.new()
+	var hdr: Texture2D = load_tex(PSX_SKY_HDR)
+	if hdr != null:
+		sky_mat.panorama = hdr
+		sky_mat.energy_multiplier = 0.65
+	sky.sky_material = sky_mat
+	return sky
+
+
 static func add_contact_shadow(parent: Node3D, width: float, depth: float, pos := Vector3.ZERO) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var quad := QuadMesh.new()
@@ -108,6 +154,117 @@ static func spawn_glb(filename: String) -> Node3D:
 	if scene != null:
 		return scene.instantiate() as Node3D
 	return Node3D.new()
+
+
+static func spawn_psx_prop(filename: String, uniform_scale := 1.0, keep_lod_name := "") -> Node3D:
+	var scene: PackedScene = load(PSX_PROP_DIR + filename)
+	if scene == null:
+		return Node3D.new()
+	var root := scene.instantiate() as Node3D
+	root.scale = Vector3.ONE * uniform_scale
+
+	# Optionally prune duplicate LOD meshes (e.g. keep only A_LOD2 on pine trees for fast PSX look)
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if keep_lod_name != "" and mi.name.contains("LOD"):
+				if mi.name != keep_lod_name:
+					mi.visible = false
+					mi.queue_free()
+					continue
+				else:
+					# Asset packs often line up LOD0..LOD3 side-by-side in Blender — recenter kept LOD to origin!
+					mi.position = Vector3.ZERO
+			if mi.mesh != null:
+				for s in range(mi.mesh.get_surface_count()):
+					var m := mi.mesh.surface_get_material(s)
+					if m is StandardMaterial3D:
+						var dup := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+						dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+						dup.roughness = maxf(dup.roughness, 0.78)
+						mi.set_surface_override_material(s, dup)
+		for child in cur.get_children():
+			stack.append(child)
+	return root
+
+
+static func spawn_psx_character(char_node_name: String, target_height := 1.74, face_flip_y := false) -> Node3D:
+	var root := Node3D.new()
+	root.name = char_node_name
+	var cache_key := "%s_%.2f_%s" % [char_node_name, target_height, str(face_flip_y)]
+	var relaxed_mesh: ArrayMesh = _psx_char_mesh_cache.get(cache_key, null)
+
+	if relaxed_mesh == null:
+		var fbx: PackedScene = load(PSX_CHAR_DIR + "psx_characters.fbx")
+		if fbx != null:
+			var pack := fbx.instantiate()
+			var src_mi := pack.get_node_or_null(char_node_name) as MeshInstance3D
+			if src_mi != null and src_mi.mesh != null:
+				var aabb: AABB = src_mi.mesh.get_aabb()
+				var min_v := Vector3(1e9, 1e9, 1e9)
+				var max_v := Vector3(-1e9, -1e9, -1e9)
+				for i in range(8):
+					var wp: Vector3 = src_mi.transform * aabb.get_endpoint(i)
+					min_v = min_v.min(wp)
+					max_v = max_v.max(wp)
+				var center_xz := Vector2((min_v.x + max_v.x) * 0.5, (min_v.z + max_v.z) * 0.5)
+				var raw_h := maxf(0.01, max_v.y - min_v.y)
+				var sc := target_height / raw_h
+
+				var mdt := MeshDataTool.new()
+				if mdt.create_from_surface(src_mi.mesh, 0) == OK:
+					var sh_y := target_height * 0.79
+					var sh_x := 0.175
+					for vi in range(mdt.get_vertex_count()):
+						var wp: Vector3 = src_mi.transform * mdt.get_vertex(vi)
+						var p := Vector3((wp.x - center_xz.x) * sc, (wp.y - min_v.y) * sc, (wp.z - center_xz.y) * sc)
+						var nrm: Vector3 = (src_mi.transform.basis * mdt.get_vertex_normal(vi)).normalized()
+						if face_flip_y:
+							p.x = -p.x
+							p.z = -p.z
+							nrm.x = -nrm.x
+							nrm.z = -nrm.z
+
+						# Smoothly relax outstretched T-pose arms down to natural hanging posture!
+						var ax := absf(p.x)
+						if ax > 0.145 and p.y > target_height * 0.56 and p.y < target_height * 0.90:
+							var side := 1.0 if p.x >= 0.0 else -1.0
+							var w := clampf((ax - 0.145) / 0.11, 0.0, 1.0)
+							w = w * w * (3.0 - 2.0 * w)
+							var ang := -side * deg_to_rad(76.0) * w
+							var piv := Vector3(side * sh_x, sh_y, 0.0)
+							var rel := p - piv
+							var ca := cos(ang)
+							var sa := sin(ang)
+							p = piv + Vector3(rel.x * ca - rel.y * sa, rel.x * sa + rel.y * ca, rel.z + 0.035 * w)
+							nrm = Vector3(nrm.x * ca - nrm.y * sa, nrm.x * sa + nrm.y * ca, nrm.z).normalized()
+
+						mdt.set_vertex(vi, p)
+						mdt.set_vertex_normal(vi, nrm)
+
+					relaxed_mesh = ArrayMesh.new()
+					mdt.commit_to_surface(relaxed_mesh)
+					_psx_char_mesh_cache[cache_key] = relaxed_mesh
+			pack.free()
+
+	if relaxed_mesh != null:
+		var mi := MeshInstance3D.new()
+		mi.name = "BodyMesh"
+		mi.mesh = relaxed_mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		var mat := StandardMaterial3D.new()
+		var tex := load_tex(PSX_CHAR_DIR + char_node_name + ".jpg")
+		if tex != null:
+			mat.albedo_texture = tex
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.roughness = 0.88
+		mat.metallic = 0.0
+		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+		mi.material_override = mat
+		root.add_child(mi)
+	return root
 
 
 static func apply_character_textures(root: Node, face_tex_name: String, jacket_tex_name := "") -> void:

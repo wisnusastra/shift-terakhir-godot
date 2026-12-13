@@ -76,7 +76,7 @@ func setup(p_world: KostWorld, p_player: PlayerController, p_hud: HudManager, p_
 	sound = p_sound
 
 	intruder = NpcActor.new()
-	intruder.setup("intruder.glb", "face_intruder", "raincoat_dark", true, true)
+	intruder.setup("psx:Character#2", "", "", true, true)
 	intruder.visible = false
 	world.add_child(intruder)
 
@@ -591,6 +591,14 @@ func _trigger_good_ending() -> void:
 
 func update_episode(delta: float) -> void:
 	world.update_environment(delta, power_on, flicker_active, rescue_active)
+
+	# Real-time room acoustic occlusion (open balcony vs indoor room/corridor vs bathroom)
+	if player.global_position.z < -2.5:
+		sound.set_acoustic_zone("outdoor")
+	elif player.global_position.x > 3.0:
+		sound.set_acoustic_zone("backroom")
+	else:
+		sound.set_acoustic_zone("indoor")
 
 	if state != "IDLE" and state != "INTRO" and state != "ENDED":
 		_sim_sec += delta * 2.0

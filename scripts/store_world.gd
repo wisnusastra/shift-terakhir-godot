@@ -10,7 +10,7 @@ var emergency_light: OmniLight3D
 var street_light: OmniLight3D
 var moon_light: DirectionalLight3D
 var moon_mesh: MeshInstance3D
-var rain_particles: GPUParticles3D
+var rain_emitters: Array[GPUParticles3D] = []
 var glass_mat: ShaderMaterial
 var lightning_light: DirectionalLight3D
 var police_blue: OmniLight3D
@@ -69,24 +69,26 @@ func _ready() -> void:
 func _build_environment() -> void:
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.016, 0.024, 0.036)
+	env.background_mode = Environment.BG_SKY
+	env.sky = AssetFactory.make_psx_night_sky()
+	env.background_energy_multiplier = 0.72
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.10, 0.14, 0.18)
+	env.ambient_light_color = Color(0.11, 0.14, 0.19)
 	env.ambient_light_energy = 0.36
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.15
+	env.tonemap_exposure = 1.12
 	# Fears-to-Fathom signature Bloom/Glow on neon signs, cooler, and flashlight!
 	env.glow_enabled = true
-	env.glow_intensity = 0.65
-	env.glow_strength = 0.92
-	env.glow_bloom = 0.22
+	env.glow_intensity = 0.58
+	env.glow_strength = 0.88
+	env.glow_bloom = 0.18
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
-	# Moody dark rainy fog
+	# Moody night fog
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(0.035, 0.050, 0.068)
-	env.fog_density = 0.045
+	env.fog_light_color = Color(0.032, 0.044, 0.064)
+	env.fog_density = 0.024
+	env.fog_sky_affect = 0.35
 	world_env.environment = env
 	add_child(world_env)
 
@@ -187,8 +189,9 @@ func _build_interior_props() -> void:
 	AssetFactory.make_box_collider(self, Vector3(1.85, 1.02, 0.65), Vector3(-3.85, 0.51, -1.25), counter_mat)
 	AssetFactory.add_contact_shadow(self, 1.2, 3.2, Vector3(-2.55, 0.0, -2.4))
 
-	# POS Register, Logbook & Live CCTV Monitor on Counter
-	AssetFactory.make_box_collider(self, Vector3(0.42, 0.34, 0.36), Vector3(-2.52, 1.19, -2.15), dark_metal, false)
+	# POS Register (textured with real PSX cash register!), Logbook & Live CCTV Monitor on Counter
+	var cash_mat := AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Cash_register.png", Vector3.ONE, 0.45, 0.2)
+	AssetFactory.make_box_collider(self, Vector3(0.42, 0.34, 0.36), Vector3(-2.52, 1.19, -2.15), cash_mat, false)
 	logbook_node = AssetFactory.make_box_collider(self, Vector3(0.28, 0.03, 0.36), Vector3(-2.58, 1.035, -1.62), AssetFactory.make_solid_material(Color(0.58, 0.20, 0.18), 0.78), false)
 	cctv_monitor_node = AssetFactory.make_box_collider(self, Vector3(0.38, 0.32, 0.24), Vector3(-2.52, 1.20, -3.15), dark_metal, false)
 	var cctv_glow := MeshInstance3D.new()
@@ -199,6 +202,19 @@ func _build_interior_props() -> void:
 	cctv_glow.position = Vector3(-0.13, 0.02, 0.0)
 	cctv_glow.material_override = AssetFactory.make_solid_material(Color(0.28, 0.62, 0.38), 0.2, 0.1, 0.95)
 	cctv_monitor_node.add_child(cctv_glow)
+
+	# Real PSX Props inside store & backroom (fire extinguisher, cooler icebox, cardboard supplies)
+	var ext_prop := AssetFactory.spawn_psx_prop("fire_extinguisher.glb", 1.0)
+	ext_prop.position = Vector3(1.12, 0.0, 1.92)
+	ext_prop.rotation_degrees.y = -35.0
+	add_child(ext_prop)
+	AssetFactory.add_contact_shadow(self, 0.45, 0.45, Vector3(1.12, 0.0, 1.92))
+
+	var icebox_prop := AssetFactory.spawn_psx_prop("icebox.glb", 1.15)
+	icebox_prop.position = Vector3(3.85, 0.0, 3.25)
+	icebox_prop.rotation_degrees.y = -90.0
+	add_child(icebox_prop)
+	AssetFactory.add_contact_shadow(self, 0.72, 0.55, Vector3(3.85, 0.0, 3.25))
 
 	# Scan items on counter (hidden until customer arrives)
 	counter_item_1 = AssetFactory.make_box_collider(self, Vector3(0.11, 0.22, 0.11), Vector3(-2.35, 1.13, -2.55), AssetFactory.make_solid_material(Color(0.22, 0.52, 0.78), 0.25), false)
@@ -294,25 +310,53 @@ func _build_exterior_and_rain() -> void:
 	# Dark backing box behind neon sign
 	AssetFactory.make_box_collider(self, Vector3(6.8, 1.25, 0.22), Vector3(0.0, 3.72, -8.58), canopy_mat, false)
 
-	# Outdoor Dumpster on left parking corner + glowing fresh cigarette butt clue!
-	dumpster_node = AssetFactory.make_box_collider(self, Vector3(1.25, 1.05, 0.88), Vector3(-6.2, 0.525, -8.4), AssetFactory.make_solid_material(Color(0.14, 0.24, 0.17), 0.72, 0.28))
+	# Outdoor PSX Props: Canopy Hanging Lamps, Trash Can, Dumpster & Bags, Roadside Pine Trees
+	for lx in [-2.6, 2.6]:
+		var lamp := AssetFactory.spawn_psx_prop("lamp_street.glb", 0.9)
+		lamp.position = Vector3(lx, 2.94, -7.45)
+		add_child(lamp)
+
+	var front_trash := AssetFactory.spawn_psx_prop("trash_can.glb", 1.15)
+	front_trash.position = Vector3(-4.55, 0.0, -6.75)
+	add_child(front_trash)
+	AssetFactory.add_contact_shadow(self, 0.72, 0.72, Vector3(-4.55, 0.0, -6.75))
+
+	dumpster_node = AssetFactory.make_box_collider(self, Vector3(1.25, 1.05, 0.88), Vector3(-6.2, 0.525, -8.4), AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Trash_01.jpg", Vector3.ONE, 0.78))
 	AssetFactory.add_contact_shadow(self, 1.5, 1.1, Vector3(-6.2, 0.0, -8.4))
+	var psx_tbag := AssetFactory.spawn_psx_prop("trash_bag.glb", 1.05)
+	psx_tbag.position = Vector3(-5.35, 0.49, -8.45)
+	add_child(psx_tbag)
+	var psx_tbox := AssetFactory.spawn_psx_prop("trash_box.glb", 0.95)
+	psx_tbox.position = Vector3(3.95, 0.0, 7.65)
+	psx_tbox.rotation_degrees.y = 22.0
+	add_child(psx_tbox)
+
+	# Roadside dark PSX pine tree silhouettes around Jaya Mart (lightweight A_LOD2)
+	for tree_cfg in [
+		[Vector3(-12.2, 0.0, -13.5), 0.42, 15.0],
+		[Vector3(-10.8, 0.0, -4.2), 0.38, 120.0],
+		[Vector3(11.6, 0.0, -12.8), 0.45, -45.0],
+		[Vector3(12.4, 0.0, -3.5), 0.40, 80.0],
+		[Vector3(-7.8, 0.0, 12.2), 0.42, 200.0],
+		[Vector3(7.6, 0.0, 12.6), 0.44, -110.0],
+	]:
+		var tree := AssetFactory.spawn_psx_prop("tree_pine.glb", float(tree_cfg[1]), "A_LOD2")
+		tree.position = tree_cfg[0]
+		tree.rotation_degrees.y = float(tree_cfg[2])
+		add_child(tree)
+
 	cigarette_clue_node = AssetFactory.make_box_collider(self, Vector3(0.14, 0.03, 0.08), Vector3(-5.1, 0.02, -7.2), AssetFactory.make_solid_material(Color(0.96, 0.36, 0.12), 0.3, 0.0, 2.2), false)
 	cigarette_clue_node.visible = false
 
-	# Pale full moon high in the clear night sky (visible during clear_night & foggy_wind!)
+	# Pale full moon directional moonlight (sky dome already renders starry PSX_NIGHTSKY.hdr!)
 	moon_mesh = MeshInstance3D.new()
-	var mm := SphereMesh.new()
-	mm.radius = 2.4
-	moon_mesh.mesh = mm
-	moon_mesh.material_override = AssetFactory.make_solid_material(Color(0.88, 0.92, 0.98), 0.2, 0.0, 1.8)
-	moon_mesh.position = Vector3(-12.0, 20.0, -48.0)
+	moon_mesh.visible = false
 	add_child(moon_mesh)
 
 	moon_light = DirectionalLight3D.new()
 	moon_light.rotation_degrees = Vector3(-34.0, -18.0, 0.0)
 	moon_light.light_color = Color(0.62, 0.72, 0.88)
-	moon_light.light_energy = 0.22
+	moon_light.light_energy = 0.24
 	add_child(moon_light)
 
 	# Intruder's dark matic scooter parked ominously outside (hidden until Act 2!)
@@ -323,7 +367,7 @@ func _build_exterior_and_rain() -> void:
 	AssetFactory.add_contact_shadow(scooter_node, 1.2, 1.8)
 	add_child(scooter_node)
 
-	# Police Patrol Car (arrives at end of Act 3!)
+	# Police Patrol Car (arrives at end of Act 5!)
 	police_car_node = AssetFactory.spawn_glb("police_car.glb")
 	police_car_node.position = Vector3(-1.4, 0.0, -13.2)
 	police_car_node.rotation_degrees.y = 74.0
@@ -331,29 +375,41 @@ func _build_exterior_and_rain() -> void:
 	AssetFactory.add_contact_shadow(police_car_node, 2.2, 4.5)
 	add_child(police_car_node)
 
-	# 3D Falling Rain Particles outside (OFF by default in clear_night & foggy_wind!)
-	rain_particles = GPUParticles3D.new()
-	rain_particles.amount = 650
-	rain_particles.lifetime = 0.75
-	rain_particles.emitting = false
-	rain_particles.position = Vector3(0.0, 6.2, -10.2)
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(9.5, 0.4, 4.2)
-	pm.direction = Vector3(0.08, -1.0, 0.04)
-	pm.initial_velocity_min = 11.0
-	pm.initial_velocity_max = 15.0
-	pm.gravity = Vector3(0, -4.0, 0)
-	rain_particles.process_material = pm
-	var drop_mesh := BoxMesh.new()
-	drop_mesh.size = Vector3(0.012, 0.38, 0.012)
-	var drop_mat := StandardMaterial3D.new()
-	drop_mat.albedo_color = Color(0.68, 0.78, 0.86, 0.34)
-	drop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	drop_mesh.material = drop_mat
-	rain_particles.draw_pass_1 = drop_mesh
-	add_child(rain_particles)
+	# STRICTLY EXTERIOR-ONLY 3D Rain Particles (front parking lot z<-9.4 & rear alley z>8.4).
+	# Zero overlap with the building roof (z in [-6..6]) or front canopy (z in [-8.7..-6]) so rain NEVER penetrates indoors!
+	rain_emitters.clear()
+	var rain_zones := [
+		[Vector3(0.0, 6.4, -14.0), Vector3(11.5, 0.3, 4.4), 520],  # Front lot strictly outside canopy!
+		[Vector3(1.5, 6.4, 11.4), Vector3(6.8, 0.3, 2.6), 220],    # Rear alley strictly behind back wall!
+	]
+	for rz in rain_zones:
+		var rp := GPUParticles3D.new()
+		rp.amount = int(rz[2])
+		rp.lifetime = 0.56
+		rp.emitting = false
+		rp.position = rz[0]
+		var ext: Vector3 = rz[1]
+		rp.visibility_aabb = AABB(Vector3(-ext.x - 1.0, -7.2, -ext.z - 1.0), Vector3((ext.x + 1.0) * 2.0, 8.2, (ext.z + 1.0) * 2.0))
+		var pm := ParticleProcessMaterial.new()
+		pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		pm.emission_box_extents = ext
+		# Pure vertical downward fall -> zero lateral drift through walls or windows!
+		pm.direction = Vector3(0.0, -1.0, 0.0)
+		pm.spread = 0.8
+		pm.initial_velocity_min = 12.0
+		pm.initial_velocity_max = 15.0
+		pm.gravity = Vector3(0.0, -3.5, 0.0)
+		rp.process_material = pm
+		var drop_mesh := BoxMesh.new()
+		drop_mesh.size = Vector3(0.011, 0.34, 0.011)
+		var drop_mat := StandardMaterial3D.new()
+		drop_mat.albedo_color = Color(0.68, 0.78, 0.86, 0.30)
+		drop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		drop_mesh.material = drop_mat
+		rp.draw_pass_1 = drop_mesh
+		add_child(rp)
+		rain_emitters.append(rp)
 
 
 func _build_lighting() -> void:
@@ -531,39 +587,43 @@ func set_weather(weather: String) -> void:
 	current_weather = weather
 	match weather:
 		"clear_night":
-			rain_particles.emitting = false
+			for rp in rain_emitters:
+				rp.emitting = false
 			glass_mat.set_shader_parameter("rain_amount", 0.0)
-			moon_mesh.visible = true
 			moon_light.light_energy = 0.24
-			world_env.environment.background_color = Color(0.022, 0.032, 0.052)
-			world_env.environment.fog_light_color = Color(0.032, 0.046, 0.068)
-			world_env.environment.fog_density = 0.024
+			world_env.environment.background_energy_multiplier = 0.72
+			world_env.environment.fog_light_color = Color(0.030, 0.044, 0.066)
+			world_env.environment.fog_density = 0.022
+			world_env.environment.fog_sky_affect = 0.25
 		"foggy_wind":
-			rain_particles.emitting = false
+			for rp in rain_emitters:
+				rp.emitting = false
 			glass_mat.set_shader_parameter("rain_amount", 0.0)
-			moon_mesh.visible = true
 			moon_light.light_energy = 0.14
-			world_env.environment.background_color = Color(0.030, 0.038, 0.044)
-			world_env.environment.fog_light_color = Color(0.060, 0.072, 0.078)
-			world_env.environment.fog_density = 0.062
+			world_env.environment.background_energy_multiplier = 0.45
+			world_env.environment.fog_light_color = Color(0.056, 0.068, 0.076)
+			world_env.environment.fog_density = 0.058
+			world_env.environment.fog_sky_affect = 0.65
 		"drizzle":
-			rain_particles.emitting = true
-			rain_particles.amount_ratio = 0.32
-			glass_mat.set_shader_parameter("rain_amount", 0.45)
-			moon_mesh.visible = false
+			for rp in rain_emitters:
+				rp.emitting = true
+				rp.amount_ratio = 0.30
+			glass_mat.set_shader_parameter("rain_amount", 0.42)
 			moon_light.light_energy = 0.06
-			world_env.environment.background_color = Color(0.018, 0.024, 0.034)
-			world_env.environment.fog_light_color = Color(0.040, 0.050, 0.062)
-			world_env.environment.fog_density = 0.052
+			world_env.environment.background_energy_multiplier = 0.22
+			world_env.environment.fog_light_color = Color(0.036, 0.046, 0.058)
+			world_env.environment.fog_density = 0.048
+			world_env.environment.fog_sky_affect = 0.85
 		"storm":
-			rain_particles.emitting = true
-			rain_particles.amount_ratio = 1.0
-			glass_mat.set_shader_parameter("rain_amount", 1.0)
-			moon_mesh.visible = false
+			for rp in rain_emitters:
+				rp.emitting = true
+				rp.amount_ratio = 1.0
+			glass_mat.set_shader_parameter("rain_amount", 0.95)
 			moon_light.light_energy = 0.0
-			world_env.environment.background_color = Color(0.012, 0.016, 0.024)
-			world_env.environment.fog_light_color = Color(0.028, 0.036, 0.048)
-			world_env.environment.fog_density = 0.068
+			world_env.environment.background_energy_multiplier = 0.10
+			world_env.environment.fog_light_color = Color(0.024, 0.032, 0.044)
+			world_env.environment.fog_density = 0.064
+			world_env.environment.fog_sky_affect = 0.95
 
 
 func set_power_on(on: bool) -> void:

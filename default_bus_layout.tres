@@ -1,4 +1,4 @@
-[gd_resource type="AudioBusLayout" load_steps=3 format=3]
+[gd_resource type="AudioBusLayout" load_steps=4 format=3]
 
 [sub_resource type="AudioEffectReverb" id="AudioEffectReverb_room"]
 room_size = 0.42
@@ -13,6 +13,10 @@ damping = 0.42
 spread = 0.9
 wet = 0.36
 dry = 0.85
+
+[sub_resource type="AudioEffectLowPassFilter" id="AudioEffectLowPassFilter_weather"]
+cutoff_hz = 620.0
+resonance = 0.45
 
 [resource]
 bus/1/name = &"Ambience"
@@ -37,3 +41,11 @@ bus/3/volume_db = 0.5
 bus/3/send = &"Master"
 bus/3/effect/0/effect = SubResource("AudioEffectReverb_horror")
 bus/3/effect/0/enabled = true
+bus/4/name = &"Weather"
+bus/4/solo = false
+bus/4/mute = false
+bus/4/bypass_fx = false
+bus/4/volume_db = -2.0
+bus/4/send = &"Master"
+bus/4/effect/0/effect = SubResource("AudioEffectLowPassFilter_weather")
+bus/4/effect/0/enabled = true

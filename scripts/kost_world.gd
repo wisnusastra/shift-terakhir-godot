@@ -51,21 +51,23 @@ func _ready() -> void:
 func _build_environment() -> void:
 	world_env = WorldEnvironment.new()
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.015, 0.018, 0.026)
+	env.background_mode = Environment.BG_SKY
+	env.sky = AssetFactory.make_psx_night_sky()
+	env.background_energy_multiplier = 0.78
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.11, 0.11, 0.14)
-	env.ambient_light_energy = 0.30
+	env.ambient_light_color = Color(0.11, 0.12, 0.16)
+	env.ambient_light_energy = 0.32
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.12
+	env.tonemap_exposure = 1.10
 	env.glow_enabled = true
-	env.glow_intensity = 0.62
-	env.glow_strength = 0.90
-	env.glow_bloom = 0.20
+	env.glow_intensity = 0.55
+	env.glow_strength = 0.85
+	env.glow_bloom = 0.16
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(0.03, 0.035, 0.045)
-	env.fog_density = 0.055
+	env.fog_light_color = Color(0.03, 0.038, 0.052)
+	env.fog_density = 0.032
+	env.fog_sky_affect = 0.25
 	world_env.environment = env
 	add_child(world_env)
 
@@ -175,28 +177,73 @@ func _build_props() -> void:
 	var pillow_mat := AssetFactory.make_solid_material(Color(0.82, 0.80, 0.76), 0.92)
 	var metal_mat := AssetFactory.make_solid_material(Color(0.18, 0.20, 0.22), 0.35, 0.6)
 
-	# Single Bed (left-north corner of Room 304 — Spot B Under Bed)
-	bed_node = AssetFactory.make_box_collider(self, Vector3(1.15, 0.42, 2.05), Vector3(-2.32, 0.45, -1.25), bed_sheet)
+	# Single Bed with authentic PSX Mattress texture (left-north corner of Room 304 — Spot B Under Bed)
+	var mattress_mat := AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Mattress.jpg", Vector3(1.0, 1.0, 1.0), 0.90)
+	bed_node = AssetFactory.make_box_collider(self, Vector3(1.15, 0.42, 2.05), Vector3(-2.32, 0.45, -1.25), mattress_mat)
 	AssetFactory.make_box_collider(self, Vector3(1.22, 0.82, 0.12), Vector3(-2.32, 0.41, -2.32), wood_mat, false)
 	AssetFactory.make_box_collider(self, Vector3(0.68, 0.15, 0.38), Vector3(-2.32, 0.72, -1.96), pillow_mat, false)
 	AssetFactory.add_contact_shadow(self, 1.45, 2.3, Vector3(-2.32, 0.0, -1.25))
 
-	# Wooden Wardrobe (left-south corner — Spot A Wardrobe)
+	# Wooden Wardrobe (left-south corner — Spot A Wardrobe) + PSX Bookshelf beside bed
 	wardrobe_node = AssetFactory.make_box_collider(self, Vector3(0.76, 2.02, 1.15), Vector3(-2.48, 1.01, 1.48), AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.62))
 	AssetFactory.add_contact_shadow(self, 1.05, 1.45, Vector3(-2.48, 0.0, 1.48))
+	var bookcase_mat := AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Bookcase.jpg", Vector3.ONE, 0.78)
+	AssetFactory.make_box_collider(self, Vector3(0.42, 1.38, 0.82), Vector3(-2.68, 0.69, 0.25), bookcase_mat)
+	AssetFactory.add_contact_shadow(self, 0.62, 0.98, Vector3(-2.68, 0.0, 0.25))
 
-	# Study Desk + Glowing Laptop (right-north corner)
+	# Study Desk + Detailed Realistic Laptop (Word Thesis BAB IV + WhatsApp Web screen, NOT a white box!)
 	AssetFactory.make_box_collider(self, Vector3(0.75, 0.78, 1.45), Vector3(2.45, 0.39, -1.25), wood_mat)
 	AssetFactory.add_contact_shadow(self, 1.0, 1.7, Vector3(2.45, 0.0, -1.25))
-	laptop_node = AssetFactory.make_box_collider(self, Vector3(0.32, 0.04, 0.44), Vector3(2.42, 0.80, -1.15), metal_mat, false)
-	var lap_screen := MeshInstance3D.new()
-	var lsm := BoxMesh.new()
-	lsm.size = Vector3(0.02, 0.26, 0.42)
-	lap_screen.mesh = lsm
-	lap_screen.position = Vector3(0.15, 0.14, 0.0)
-	lap_screen.rotation_degrees.z = -14.0
-	lap_screen.material_override = AssetFactory.make_solid_material(Color(0.62, 0.78, 0.94), 0.15, 0.1, 1.1)
-	laptop_node.add_child(lap_screen)
+
+	laptop_node = AssetFactory.make_box_collider(self, Vector3(0.32, 0.026, 0.44), Vector3(2.42, 0.793, -1.15), metal_mat, false)
+	# Keyboard top plate
+	var kb_quad := MeshInstance3D.new()
+	var kb_qm := QuadMesh.new()
+	kb_qm.size = Vector2(0.40, 0.28)
+	kb_quad.mesh = kb_qm
+	kb_quad.rotation_degrees = Vector3(-90.0, -90.0, 0.0)
+	kb_quad.position = Vector3(-0.005, 0.015, 0.0)
+	kb_quad.material_override = AssetFactory.make_psx_texture_material("res://assets/textures/laptop_keyboard.png", Vector3.ONE, 0.68)
+	laptop_node.add_child(kb_quad)
+
+	# Dark lid bezel angled nicely toward the room (-X)
+	var lid_pivot := Node3D.new()
+	lid_pivot.position = Vector3(0.15, 0.012, 0.0)
+	lid_pivot.rotation_degrees.z = -15.0
+	laptop_node.add_child(lid_pivot)
+
+	var bezel := MeshInstance3D.new()
+	var bzm := BoxMesh.new()
+	bzm.size = Vector3(0.018, 0.28, 0.44)
+	bezel.mesh = bzm
+	bezel.position = Vector3(0.0, 0.14, 0.0)
+	bezel.material_override = AssetFactory.make_solid_material(Color(0.08, 0.09, 0.11), 0.38, 0.45)
+	lid_pivot.add_child(bezel)
+
+	# Crisp Indonesian Thesis + WhatsApp Web Screen Quad facing -X (into Room 304!)
+	var screen_quad := MeshInstance3D.new()
+	var sqm := QuadMesh.new()
+	sqm.size = Vector2(0.405, 0.245)
+	screen_quad.mesh = sqm
+	screen_quad.position = Vector3(-0.011, 0.142, 0.0)
+	screen_quad.rotation_degrees.y = -90.0
+	screen_quad.material_override = AssetFactory.make_psx_texture_material(
+		"res://assets/textures/laptop_screen_ui.png",
+		Vector3.ONE, 0.22, 0.04, 0.82, Color(0.92, 0.96, 1.0)
+	)
+	lid_pivot.add_child(screen_quad)
+
+	# Real PSX Props in Kamar 304: Backpack & Trash Can beside study desk
+	var bag_prop := AssetFactory.spawn_psx_prop("backpack.glb", 1.1)
+	bag_prop.position = Vector3(2.22, 0.0, -2.14)
+	bag_prop.rotation_degrees.y = 35.0
+	add_child(bag_prop)
+	AssetFactory.add_contact_shadow(self, 0.50, 0.50, Vector3(2.22, 0.0, -2.14))
+
+	var room_trash := AssetFactory.spawn_psx_prop("trash_can.glb", 0.72)
+	room_trash.position = Vector3(2.28, 0.0, -0.34)
+	add_child(room_trash)
+	AssetFactory.add_contact_shadow(self, 0.48, 0.48, Vector3(2.28, 0.0, -0.34))
 
 	# Food delivery bag + mysterious brown envelope on desk
 	food_desk_node = AssetFactory.make_box_collider(self, Vector3(0.24, 0.28, 0.20), Vector3(2.38, 0.92, -1.68), AssetFactory.make_solid_material(Color(0.74, 0.56, 0.36), 0.85), false)
@@ -221,23 +268,26 @@ func _build_props() -> void:
 	for rx in [-5.4, -3.2, -1.1]:
 		AssetFactory.make_box_collider(self, Vector3(1.0, 2.15, 0.08), Vector3(rx, 1.075, 4.60), door_mat, false)
 
-	# 100% DRY MOONLIT SUMMER NIGHT outside balcony (ZERO rain!)
-	var moon := MeshInstance3D.new()
-	var mm := SphereMesh.new()
-	mm.radius = 2.6
-	moon.mesh = mm
-	moon.material_override = AssetFactory.make_solid_material(Color(0.92, 0.94, 0.98), 0.2, 0.0, 2.0)
-	moon.position = Vector3(8.0, 14.5, -42.0)
-	add_child(moon)
-
+	# 100% DRY MOONLIT SUMMER NIGHT outside balcony (ZERO rain! Sky dome shows PSX_NIGHTSKY.hdr)
 	var moon_dir := DirectionalLight3D.new()
 	moon_dir.rotation_degrees = Vector3(-28.0, 16.0, 0.0)
 	moon_dir.light_color = Color(0.64, 0.74, 0.92)
 	moon_dir.light_energy = 0.28
 	add_child(moon_dir)
 
-	# Distant courtyard dark silhouette seen from balcony in Act 1!
-	balcony_shadow_node = AssetFactory.spawn_glb("intruder.glb")
+	# Courtyard PSX pine trees visible from Balcony (silhouetted under moonlight!)
+	for tcfg in [
+		[Vector3(-7.5, -3.2, -13.0), 0.44, 30.0],
+		[Vector3(6.8, -3.2, -12.0), 0.40, -60.0],
+		[Vector3(0.5, -3.2, -17.5), 0.48, 110.0],
+	]:
+		var tr := AssetFactory.spawn_psx_prop("tree_pine.glb", float(tcfg[1]), "A_LOD2")
+		tr.position = tcfg[0]
+		tr.rotation_degrees.y = float(tcfg[2])
+		add_child(tr)
+
+	# Distant courtyard dark silhouette seen from balcony in Act 1 (real PSX Character#2!)
+	balcony_shadow_node = AssetFactory.spawn_psx_character("Character#2", 1.78)
 	balcony_shadow_node.position = Vector3(-2.6, -3.2, -11.5)
 	balcony_shadow_node.rotation_degrees.y = 18.0
 	balcony_shadow_node.visible = false

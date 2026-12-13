@@ -290,19 +290,30 @@ func _process_preview_capture(delta: float) -> void:
 			_capture_step = 3
 		3:
 			_save_shot("shot3_ep1_blackout_beam.png")
-			# Shot 4: Episode 2 Kamar 304 Kostan Lantai 2 — 100% DRY MOONLIT NIGHT (zero rain)
+			# Shot 4: Episode 2 Kamar 304 framing Study Desk + Realistic Thesis/WA Laptop Screen + PSX Props
 			_mount_episode2()
 			hud.show_title(false)
-			hud.set_danger(0.15)
-			hud.set_clock("23:28 WIB  |  KAMAR 304")
-			hud.set_objective("Cek Balkon Kaca [E] — suara gerbang halaman bawah baru saja berderit...")
-			hud.show_subtitle("Malam kering diterangi bulan purnama. Siapa yang baru masuk halaman kost?", 9.0)
-			player.set_spawn(Vector3(-1.4, 0.0, -1.0), 0.0, 0.0)
-			player.set_camera_cutscene_look(Vector3(1.2, 1.25, 1.4), 1.0, 100.0)
+			hud.set_danger(0.08)
+			hud.set_clock("23:20 WIB  |  KAMAR 304 (KEMARAU)  |  BUKTI 0/3")
+			hud.set_objective("Selesaikan Revisi Skripsi di Laptop [E].")
+			hud.show_subtitle("Malam kemarau sunyi diterangi bulan. Revisi BAB IV tinggal sedikit lagi...", 9.0)
+			player.set_spawn(Vector3(0.45, 0.0, -0.55), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(2.42, 0.96, -1.15), 1.0, 100.0)
 			_capture_timer = 0.3
 			_capture_step = 4
 		4:
 			_save_shot("shot4_ep2_kamar304.png")
+			# Shot 5: Verify Touch HUD layout (zero overlaps across top-left, top-right, bottom joystick, buttons & subtitle!)
+			hud.touch_enabled = true
+			hud.set_phone_unread(true, "Dina")
+			hud.set_hiding_ui(false, false, 1.0)
+			hud._sync_hud_state()
+			player.set_spawn(Vector3(-1.3, 0.0, -0.9), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(1.2, 1.25, 1.2), 1.0, 100.0)
+			_capture_timer = 0.25
+			_capture_step = 5
+		5:
+			_save_shot("shot5_mobile_ui_check.png")
 			get_tree().quit(0)
 
 

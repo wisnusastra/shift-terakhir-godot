@@ -79,17 +79,17 @@ func setup(p_world: StoreWorld, p_player: PlayerController, p_hud: HudManager, p
 	sound = p_sound
 
 	hendra = NpcActor.new()
-	hendra.setup("customer_hendra.glb", "face_hendra", "", false, false)
+	hendra.setup("psx:Character#3", "", "", false, false)
 	hendra.visible = false
 	world.add_child(hendra)
 
 	sari = NpcActor.new()
-	sari.setup("customer_sari.glb", "face_sari", "", false, false)
+	sari.setup("psx:Character#4", "", "", false, false)
 	sari.visible = false
 	world.add_child(sari)
 
 	intruder = NpcActor.new()
-	intruder.setup("intruder.glb", "face_intruder", "raincoat_dark", true, true)
+	intruder.setup("psx:Character#2", "", "", true, true)
 	intruder.visible = false
 	world.add_child(intruder)
 
@@ -741,6 +741,15 @@ func _trigger_good_ending() -> void:
 
 func update_episode(delta: float) -> void:
 	world.update_environment(delta, power_on, flicker_active, police_active)
+
+	# Real-time indoor/outdoor acoustic occlusion based on player room location!
+	var pz: float = player.global_position.z
+	if pz < -6.0 or pz > 6.0:
+		sound.set_acoustic_zone("outdoor")
+	elif pz > 2.2:
+		sound.set_acoustic_zone("backroom")
+	else:
+		sound.set_acoustic_zone("indoor")
 
 	if state != "IDLE" and state != "INTRO" and state != "ENDED":
 		_sim_sec += delta * 2.0

@@ -6,17 +6,30 @@ var anim_player: AnimationPlayer
 var flashlight: SpotLight3D
 var volumetric_beam: MeshInstance3D
 var _flashlight_mount: Node3D
-var _current_anim := ""
+var _current_anim := "Idle"
+var _anim_speed := 1.0
+var _proc_time := 0.0
+var _is_psx_mesh := false
 var _step_timer := 0.0
 var _wet_steps := false
 
 
-func setup(glb_name: String, face_tex: String, jacket_tex := "", has_flashlight := false, wet_steps := false) -> void:
+func setup(model_id: String, face_tex := "", jacket_tex := "", has_flashlight := false, wet_steps := false) -> void:
 	_wet_steps = wet_steps
-	model_root = AssetFactory.spawn_glb(glb_name)
-	add_child(model_root)
-	AssetFactory.apply_character_textures(model_root, face_tex, jacket_tex)
-	AssetFactory.add_contact_shadow(self, 0.85, 0.85)
+	if model_id.begins_with("psx:"):
+		_is_psx_mesh = true
+		var char_name := model_id.substr(4)
+		var target_h := 1.78 if char_name == "Character#2" else (1.72 if char_name == "Character#3" else 1.66)
+		model_root = AssetFactory.spawn_psx_character(char_name, target_h, false)
+		add_child(model_root)
+	else:
+		_is_psx_mesh = false
+		model_root = AssetFactory.spawn_glb(model_id)
+		add_child(model_root)
+		if face_tex != "":
+			AssetFactory.apply_character_textures(model_root, face_tex, jacket_tex)
+
+	AssetFactory.add_contact_shadow(self, 0.78, 0.78)
 
 	anim_player = _find_anim_player(model_root)
 	if anim_player != null:
@@ -26,20 +39,30 @@ func setup(glb_name: String, face_tex: String, jacket_tex := "", has_flashlight 
 		play_anim("Idle", 0.0)
 
 	if has_flashlight:
-		# Mount flashlight on Torso facing horizontally forward (+Z, tilted slightly downward -7 deg)
-		# so the volumetric beam realistically sweeps across shelves, floor, and hiding spots!
 		_flashlight_mount = _find_node_by_name(model_root, "Torso")
 		if _flashlight_mount == null:
 			_flashlight_mount = model_root
 		var torch_holder := Node3D.new()
-		torch_holder.position = Vector3(0.28, 0.34, 0.34)
+		torch_holder.position = Vector3(0.24, 1.18, 0.24) if _is_psx_mesh else Vector3(0.28, 0.34, 0.34)
 		torch_holder.rotation_degrees = Vector3(7.0, 0.0, 0.0)
 		_flashlight_mount.add_child(torch_holder)
+
+		# Small dark flashlight body in hand
+		var body_mi := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.024
+		cyl.bottom_radius = 0.018
+		cyl.height = 0.20
+		body_mi.mesh = cyl
+		body_mi.rotation_degrees.x = 90.0
+		body_mi.position.z = -0.05
+		body_mi.material_override = AssetFactory.make_solid_material(Color(0.10, 0.11, 0.13), 0.35, 0.6)
+		torch_holder.add_child(body_mi)
 
 		flashlight = SpotLight3D.new()
 		flashlight.light_color = Color(1.0, 0.94, 0.80)
 		flashlight.light_energy = 0.0
-		flashlight.spot_range = 13.5
+		flashlight.spot_range = 14.0
 		flashlight.spot_angle = 30.0
 		flashlight.spot_angle_attenuation = 1.4
 		flashlight.shadow_enabled = true
@@ -52,6 +75,35 @@ func setup(glb_name: String, face_tex: String, jacket_tex := "", has_flashlight 
 		torch_holder.add_child(volumetric_beam)
 
 
+func _process(delta: float) -> void:
+	if not _is_psx_mesh or model_root == null or not visible:
+		return
+	_proc_time += delta * _anim_speed
+	match _current_anim:
+		"Walk":
+			var phase := _proc_time * 7.2
+			model_root.position.y = absf(sin(phase)) * 0.055
+			model_root.rotation.z = sin(phase) * 0.032
+			model_root.rotation.x = 0.045
+			model_root.rotation.y = sin(phase) * 0.04
+			model_root.scale = Vector3.ONE
+		"LookAround":
+			var sweep := sin(_proc_time * 1.45)
+			model_root.position.y = sin(_proc_time * 2.1) * 0.01
+			model_root.rotation.y = lerpf(model_root.rotation.y, sweep * 0.42, minf(1.0, delta * 5.0))
+			model_root.rotation.z = lerpf(model_root.rotation.z, sweep * 0.025, minf(1.0, delta * 5.0))
+			model_root.rotation.x = lerpf(model_root.rotation.x, 0.02, minf(1.0, delta * 5.0))
+			model_root.scale = Vector3.ONE
+		_:
+			# Subtle creepy PSX breathing idle
+			var breath := sin(_proc_time * 1.8)
+			model_root.position.y = lerpf(model_root.position.y, 0.0, minf(1.0, delta * 6.0))
+			model_root.rotation.z = lerpf(model_root.rotation.z, sin(_proc_time * 0.85) * 0.012, minf(1.0, delta * 5.0))
+			model_root.rotation.x = lerpf(model_root.rotation.x, 0.0, minf(1.0, delta * 6.0))
+			model_root.rotation.y = lerpf(model_root.rotation.y, 0.0, minf(1.0, delta * 5.0))
+			model_root.scale = Vector3(1.0 + breath * 0.008, 1.0 + breath * 0.012, 1.0 + breath * 0.008)
+
+
 func set_flashlight_on(on: bool, energy := 5.8) -> void:
 	if flashlight != null:
 		flashlight.light_energy = energy if on else 0.0
@@ -60,6 +112,10 @@ func set_flashlight_on(on: bool, energy := 5.8) -> void:
 
 
 func play_anim(anim_name: String, blend := 0.22, speed := 1.0) -> void:
+	_anim_speed = speed
+	if _is_psx_mesh:
+		_current_anim = anim_name
+		return
 	if anim_player == null or not anim_player.has_animation(anim_name):
 		return
 	if _current_anim == anim_name:
@@ -106,7 +162,7 @@ func move_towards(target: Vector3, speed: float, delta: float, sound_mgr: SoundM
 
 
 func get_head_world_pos() -> Vector3:
-	return global_position + Vector3(0.0, 1.62, 0.0)
+	return global_position + Vector3(0.0, 1.58, 0.0)
 
 
 func _find_anim_player(node: Node) -> AnimationPlayer:

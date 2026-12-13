@@ -17,19 +17,36 @@ var _sfx_idx := 0
 var _heartbeat_player: AudioStreamPlayer
 var _heartbeat_timer := 0.0
 var _heartbeat_intensity := 0.0
+
+# Outdoor base levels (dB) per weather; real-time indoor/backroom occlusion attenuates & low-passes them!
 var _weather_targets := {"rain": -80.0, "crickets": -80.0, "wind": -80.0}
+var _current_weather := "clear_night"
+var _acoustic_zone := "indoor"   # "outdoor", "indoor", "backroom"
+var _target_cutoff_hz := 620.0
+var _current_cutoff_hz := 620.0
+var _target_zone_atten_db := -9.5
+var _current_zone_atten_db := -9.5
+var _weather_lpf: AudioEffectLowPassFilter
+
 var _ambient_event_timer := 18.0
 var _store_mode := true
 
 
 func _ready() -> void:
-	_amb_rain = _make_loop_player("amb_rain_canopy", "Ambience", -80.0)
-	_amb_crickets = _make_loop_player("amb_night_crickets", "Ambience", -80.0)
-	_amb_wind = _make_loop_player("amb_wind_gust", "Ambience", -80.0)
+	var weather_bus_idx := AudioServer.get_bus_index("Weather")
+	if weather_bus_idx != -1 and AudioServer.get_bus_effect_count(weather_bus_idx) > 0:
+		var fx := AudioServer.get_bus_effect(weather_bus_idx, 0)
+		if fx is AudioEffectLowPassFilter:
+			_weather_lpf = fx as AudioEffectLowPassFilter
+
+	var weather_bus := "Weather" if weather_bus_idx != -1 else "Ambience"
+	_amb_rain = _make_loop_player("amb_rain_canopy", weather_bus, -80.0)
+	_amb_crickets = _make_loop_player("amb_night_crickets", weather_bus, -80.0)
+	_amb_wind = _make_loop_player("amb_wind_gust", weather_bus, -80.0)
 	_amb_fridge = _make_loop_player("amb_fridge_hum", "Ambience", -80.0)
 	_amb_radio = _make_loop_player("amb_radio_low", "Ambience", -80.0)
 	_amb_drone = _make_loop_player("amb_tension_drone", "Horror", -80.0)
-	_amb_siren = _make_loop_player("sfx_police_siren", "Ambience", -80.0)
+	_amb_siren = _make_loop_player("sfx_police_siren", weather_bus, -80.0)
 
 	_heartbeat_player = AudioStreamPlayer.new()
 	_heartbeat_player.bus = "Horror"
@@ -68,9 +85,10 @@ func _make_loop_player(name: String, bus_name: String, start_db: float) -> Audio
 	return p
 
 
-func start_ambience(store_mode: bool, weather := "clear_night") -> void:
+func start_ambience(store_mode: bool, weather := "clear_night", start_zone := "indoor") -> void:
 	_store_mode = store_mode
-	for loop_p in [_amb_rain, _amb_crickets, _amb_wind, _amb_drone]:
+	set_acoustic_zone(start_zone, true)
+	for loop_p in [_amb_crickets, _amb_wind, _amb_drone]:
 		if not loop_p.playing:
 			loop_p.play()
 	set_weather_audio(weather)
@@ -79,43 +97,74 @@ func start_ambience(store_mode: bool, weather := "clear_night") -> void:
 			_amb_fridge.play()
 		if not _amb_radio.playing:
 			_amb_radio.play()
-		_amb_fridge.volume_db = -15.5
-		_amb_radio.volume_db = -22.5
+		_amb_fridge.volume_db = -17.0
+		_amb_radio.volume_db = -24.0
 	else:
 		_amb_fridge.stop()
 		_amb_radio.stop()
 	_amb_drone.volume_db = -80.0
 	_amb_siren.stop()
 	_heartbeat_intensity = 0.0
-	_ambient_event_timer = randf_range(16.0, 26.0)
+	_ambient_event_timer = randf_range(18.0, 28.0)
 
 
 func set_weather_audio(weather: String) -> void:
+	_current_weather = weather
 	match weather:
 		"clear_night":
-			_weather_targets = {"rain": -80.0, "crickets": -11.5, "wind": -26.0}
+			_weather_targets = {"rain": -80.0, "crickets": -15.5, "wind": -30.0}
 		"foggy_wind":
-			_weather_targets = {"rain": -80.0, "crickets": -19.0, "wind": -13.0}
+			_weather_targets = {"rain": -80.0, "crickets": -23.0, "wind": -17.5}
 		"drizzle":
-			_weather_targets = {"rain": -18.0, "crickets": -80.0, "wind": -17.0}
+			_weather_targets = {"rain": -17.0, "crickets": -80.0, "wind": -21.0}
 		"storm":
-			_weather_targets = {"rain": -8.5, "crickets": -80.0, "wind": -12.0}
+			_weather_targets = {"rain": -10.5, "crickets": -80.0, "wind": -15.0}
 		_:
-			_weather_targets = {"rain": -80.0, "crickets": -12.0, "wind": -24.0}
+			_weather_targets = {"rain": -80.0, "crickets": -16.0, "wind": -28.0}
+
+	# Never keep rain player active during dry weather!
+	if float(_weather_targets["rain"]) > -70.0:
+		if not _amb_rain.playing:
+			_amb_rain.volume_db = -80.0
+			_amb_rain.play()
+
+
+func set_acoustic_zone(zone: String, instant := false) -> void:
+	_acoustic_zone = zone
+	match zone:
+		"outdoor":
+			_target_cutoff_hz = 4800.0
+			_target_zone_atten_db = 0.0
+		"indoor":
+			# Warm muffled exterior ambience behind glass walls & roof!
+			_target_cutoff_hz = 560.0
+			_target_zone_atten_db = -9.5
+		"backroom":
+			# Deeply occluded concrete room (backroom / office / bathroom)
+			_target_cutoff_hz = 290.0
+			_target_zone_atten_db = -15.5
+		_:
+			_target_cutoff_hz = 620.0
+			_target_zone_atten_db = -9.5
+	if instant:
+		_current_cutoff_hz = _target_cutoff_hz
+		_current_zone_atten_db = _target_zone_atten_db
+		if _weather_lpf != null:
+			_weather_lpf.cutoff_hz = _current_cutoff_hz
 
 
 func set_power_state(power_on: bool, store_mode: bool) -> void:
 	if store_mode:
-		_amb_fridge.volume_db = -15.5 if power_on else -80.0
-		_amb_radio.volume_db = -22.5 if power_on else -80.0
-	_amb_drone.volume_db = -80.0 if power_on else -10.0
+		_amb_fridge.volume_db = -17.0 if power_on else -80.0
+		_amb_radio.volume_db = -24.0 if power_on else -80.0
+	_amb_drone.volume_db = -80.0 if power_on else -12.0
 
 
 func set_police_siren(active: bool) -> void:
 	if active:
 		if not _amb_siren.playing:
 			_amb_siren.play()
-		_amb_siren.volume_db = -12.0
+		_amb_siren.volume_db = -13.0
 	else:
 		_amb_siren.stop()
 
@@ -126,18 +175,30 @@ func set_heartbeat(intensity: float) -> void:
 
 func set_master_volume(linear_vol: float) -> void:
 	var bus := AudioServer.get_bus_index("Master")
-	if linear_vol <= 0.01:
-		AudioServer.set_bus_mute(bus, true)
-	else:
-		AudioServer.set_bus_mute(bus, false)
-		AudioServer.set_bus_volume_db(bus, linear_to_db(linear_vol))
+	AudioServer.set_bus_mute(bus, linear_vol <= 0.01)
+	if linear_vol > 0.01:
+		AudioServer.set_bus_volume_linear(bus, linear_vol)
 
 
 func _process(delta: float) -> void:
-	# Smoothly crossfade weather layers so transitions feel natural & cinematic
-	_amb_rain.volume_db = lerpf(_amb_rain.volume_db, _weather_targets["rain"], minf(1.0, delta * 1.4))
-	_amb_crickets.volume_db = lerpf(_amb_crickets.volume_db, _weather_targets["crickets"], minf(1.0, delta * 1.4))
-	_amb_wind.volume_db = lerpf(_amb_wind.volume_db, _weather_targets["wind"], minf(1.0, delta * 1.4))
+	# Smooth real-time indoor/outdoor acoustic occlusion (LPF cutoff + attenuation)
+	_current_cutoff_hz = lerpf(_current_cutoff_hz, _target_cutoff_hz, minf(1.0, delta * 3.8))
+	_current_zone_atten_db = lerpf(_current_zone_atten_db, _target_zone_atten_db, minf(1.0, delta * 3.8))
+	if _weather_lpf != null:
+		_weather_lpf.cutoff_hz = _current_cutoff_hz
+
+	var rain_base: float = float(_weather_targets["rain"])
+	var rain_goal: float = -80.0 if rain_base <= -70.0 else clampf(rain_base + _current_zone_atten_db, -80.0, -4.0)
+	var crick_base: float = float(_weather_targets["crickets"])
+	var crick_goal: float = -80.0 if crick_base <= -70.0 else clampf(crick_base + _current_zone_atten_db * 0.75, -80.0, -6.0)
+	var wind_base: float = float(_weather_targets["wind"])
+	var wind_goal: float = -80.0 if wind_base <= -70.0 else clampf(wind_base + _current_zone_atten_db * 0.85, -80.0, -6.0)
+
+	_amb_rain.volume_db = lerpf(_amb_rain.volume_db, rain_goal, minf(1.0, delta * 2.0))
+	if rain_goal <= -75.0 and _amb_rain.volume_db <= -68.0 and _amb_rain.playing:
+		_amb_rain.stop()
+	_amb_crickets.volume_db = lerpf(_amb_crickets.volume_db, crick_goal, minf(1.0, delta * 1.8))
+	_amb_wind.volume_db = lerpf(_amb_wind.volume_db, wind_goal, minf(1.0, delta * 1.8))
 
 	if _heartbeat_intensity > 0.05:
 		_heartbeat_timer -= delta
@@ -147,15 +208,16 @@ func _process(delta: float) -> void:
 			_heartbeat_player.play()
 			_heartbeat_timer = lerpf(1.08, 0.42, _heartbeat_intensity)
 
-	# Occasional grounded midnight ambience (distant passing car or howling dog)
+	# Grounded distant midnight ambience (filtered through Weather bus so it respects indoor walls!)
 	_ambient_event_timer -= delta
 	if _ambient_event_timer <= 0.0:
-		_ambient_event_timer = randf_range(22.0, 40.0)
+		_ambient_event_timer = randf_range(24.0, 42.0)
 		if _heartbeat_intensity < 0.2:
+			var bus := "Weather" if AudioServer.get_bus_index("Weather") != -1 else "Ambience"
 			if _store_mode and randf() < 0.58:
-				play_2d("sfx_car_passby", -14.0, 0.08, "Ambience")
+				play_2d("sfx_car_passby", -14.0 + _current_zone_atten_db * 0.45, 0.08, bus)
 			else:
-				play_2d("sfx_distant_dog", -15.0, 0.06, "Ambience")
+				play_2d("sfx_distant_dog", -16.0 + _current_zone_atten_db * 0.45, 0.06, bus)
 
 
 func play_2d(name: String, volume_db := -4.0, pitch_jitter := 0.04, bus_name := "RoomSFX") -> void:

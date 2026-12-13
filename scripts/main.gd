@@ -28,9 +28,10 @@ func _ready() -> void:
 	add_child(player)
 	player.footstep_played.connect(_on_player_footstep)
 
-	# Build Episode 1 world immediately so live rainy Jaya Mart renders behind the Title Screen!
+	# Build Episode 1 world immediately in CLEAR MOONLIT NIGHT behind the Title Screen!
 	_mount_episode1()
-	sound_mgr.start_ambience(true)
+	store_world.set_weather("clear_night")
+	sound_mgr.start_ambience(true, "clear_night")
 
 	hud.episode_selected.connect(_start_episode)
 	hud.intro_skipped.connect(_on_intro_skipped)
@@ -49,6 +50,12 @@ func _ready() -> void:
 	hud.peephole_closed.connect(func():
 		if ep2 != null:
 			ep2.close_peephole()
+	)
+	hud.document_closed.connect(func():
+		if active_episode == 1 and ep1 != null:
+			ep1.close_document()
+		elif active_episode == 2 and ep2 != null:
+			ep2.close_document()
 	)
 	hud.settings_changed.connect(func(vol: float, sens: float, _vhs: bool, _touch: bool):
 		sound_mgr.set_master_volume(vol)
@@ -114,8 +121,9 @@ func _return_to_title() -> void:
 	player.controls_enabled = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_mount_episode1()
+	store_world.set_weather("clear_night")
 	hud.show_title(true)
-	sound_mgr.start_ambience(true)
+	sound_mgr.start_ambience(true, "clear_night")
 
 
 func _toggle_pause() -> void:
@@ -123,7 +131,7 @@ func _toggle_pause() -> void:
 		return
 	paused = not paused
 	hud.set_pause_visible(paused)
-	player.controls_enabled = not paused and not hud.phone_open and not hud.dialogue_open and not hud.cctv_open and not hud.peephole_open
+	player.controls_enabled = not paused and not hud.phone_open and not hud.dialogue_open and not hud.cctv_open and not hud.peephole_open and not hud.doc_open
 	if paused:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif not DisplayServer.is_touchscreen_available():
@@ -178,7 +186,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if active_episode == 0:
 		return
 	if event.is_action_pressed("pause"):
-		if hud.cctv_open and ep1 != null:
+		if hud.doc_open:
+			if active_episode == 1 and ep1 != null:
+				ep1.close_document()
+			elif active_episode == 2 and ep2 != null:
+				ep2.close_document()
+		elif hud.cctv_open and ep1 != null:
 			ep1.close_cctv()
 		elif hud.peephole_open and ep2 != null:
 			ep2.close_peephole()
@@ -237,14 +250,16 @@ func _process_preview_capture(delta: float) -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir))
 	match _capture_step:
 		0:
-			# Shot 1: Title screen framing glowing JAYA MART 24 JAM neon sign & rainy storefront
+			# Shot 1: Title screen framing glowing JAYA MART 24 JAM neon sign under CLEAR MOONLIT NIGHT (no rain!)
+			store_world.set_weather("clear_night")
 			player.set_spawn(Vector3(2.8, 1.75, -14.2), 0.0, 0.0)
-			player.set_camera_cutscene_look(Vector3(-0.2, 2.25, -6.2), 1.0, 100.0)
+			player.set_camera_cutscene_look(Vector3(-0.2, 2.35, -6.2), 1.0, 100.0)
 			_capture_timer = 0.25
 			_capture_step = 1
 		1:
 			_save_shot("shot1_title.png")
-			# Shot 2: Episode 1 inside Jaya Mart looking at stocked shelves + intruder
+			# Shot 2: Episode 1 inside Jaya Mart during foggy wind/drizzle looking at stocked shelves + intruder
+			store_world.set_weather("foggy_wind")
 			hud.show_title(false)
 			hud.set_clock("01:44 WIB  |  JAYA MART")
 			hud.set_objective("Layani pria berjaket gelap di Meja Kasir.")
@@ -259,7 +274,8 @@ func _process_preview_capture(delta: float) -> void:
 			_capture_step = 2
 		2:
 			_save_shot("shot2_ep1_store_intruder.png")
-			# Shot 3: Episode 1 Blackout with volumetric flashlight beam!
+			# Shot 3: Episode 1 Act 5 Storm Blackout with volumetric flashlight beam!
+			store_world.set_weather("storm")
 			store_world.set_power_on(false)
 			ep1.power_on = false
 			ep1.intruder.global_position = Vector3(1.5, 0.0, -0.4)
@@ -274,15 +290,15 @@ func _process_preview_capture(delta: float) -> void:
 			_capture_step = 3
 		3:
 			_save_shot("shot3_ep1_blackout_beam.png")
-			# Shot 4: Episode 2 Kamar 304 Kostan Lantai 2
+			# Shot 4: Episode 2 Kamar 304 Kostan Lantai 2 — 100% DRY MOONLIT NIGHT (zero rain)
 			_mount_episode2()
 			hud.show_title(false)
 			hud.set_danger(0.15)
-			hud.set_clock("23:55 WIB  |  KAMAR 304")
-			hud.set_objective("Dekati Pintu Kamar 304 dan intip lewat Lubang Intip [E]!")
-			hud.show_subtitle("TOK... TOK... TOK... Siapa di depan pintu Kamar 304 jam segini?!", 9.0)
+			hud.set_clock("23:28 WIB  |  KAMAR 304")
+			hud.set_objective("Cek Balkon Kaca [E] — suara gerbang halaman bawah baru saja berderit...")
+			hud.show_subtitle("Malam kering diterangi bulan purnama. Siapa yang baru masuk halaman kost?", 9.0)
 			player.set_spawn(Vector3(-1.4, 0.0, -1.0), 0.0, 0.0)
-			player.set_camera_cutscene_look(Vector3(1.4, 1.2, 1.4), 1.0, 100.0)
+			player.set_camera_cutscene_look(Vector3(1.2, 1.25, 1.4), 1.0, 100.0)
 			_capture_timer = 0.3
 			_capture_step = 4
 		4:

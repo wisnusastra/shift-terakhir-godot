@@ -18,10 +18,15 @@ var _room_door_deg := 0.0
 var _bath_door_deg := 0.0
 var _balcony_door_deg := 0.0
 
-# Gameplay props
+# Gameplay & mystery investigation props
 var laptop_node: Node3D
 var food_hallway_node: Node3D
 var food_desk_node: Node3D
+var envelope_desk_node: Node3D
+var under_door_note_node: Node3D
+var chain_lock_mesh: MeshInstance3D
+var vent_window_node: Node3D
+var balcony_shadow_node: Node3D
 var wardrobe_node: Node3D
 var bed_node: Node3D
 
@@ -72,8 +77,10 @@ func _build_architecture() -> void:
 	var ceil_mat := AssetFactory.make_pbr_material("ceiling_grid", Vector3(4.0, 4.0, 1.0), 0.95)
 	var door_mat := AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.58, 0.06)
 	var dark_wood := AssetFactory.make_solid_material(Color(0.20, 0.14, 0.10), 0.65)
+	# Clear dry glass door to balcony (zero rain!)
 	var glass_mat := ShaderMaterial.new()
 	glass_mat.shader = load("res://shaders/rain_glass.gdshader")
+	glass_mat.set_shader_parameter("rain_amount", 0.0)
 
 	# Room 304 floor (X in [-3..3], Z in [-2.5..2.5]) + Bathroom (X in [3..5.2], Z in [-0.2..2.5])
 	AssetFactory.make_box_collider(self, Vector3(6.2, 0.2, 5.2), Vector3(0.0, -0.1, 0.0), wood_floor, true, false)
@@ -120,6 +127,13 @@ func _build_architecture() -> void:
 
 	# Smooth-pivoting Doors
 	room_door_pivot = _make_door(Vector3(0.62, 0.0, 2.5), 1.06, 2.18, door_mat, dark_wood)
+	chain_lock_mesh = MeshInstance3D.new()
+	var clm := BoxMesh.new()
+	clm.size = Vector3(0.22, 0.05, 0.06)
+	chain_lock_mesh.mesh = clm
+	chain_lock_mesh.position = Vector3(0.86, 1.32, -0.05)
+	chain_lock_mesh.material_override = AssetFactory.make_solid_material(Color(0.65, 0.68, 0.70), 0.35, 0.7)
+	room_door_pivot.add_child(chain_lock_mesh)
 	bath_door_pivot = _make_door(Vector3(3.0, 0.0, 0.58), 0.94, 2.12, dark_wood, dark_wood, true)
 	balcony_door_pivot = _make_door(Vector3(-0.52, 0.0, -2.5), 1.04, 2.18, glass_mat, dark_wood)
 
@@ -184,9 +198,18 @@ func _build_props() -> void:
 	lap_screen.material_override = AssetFactory.make_solid_material(Color(0.62, 0.78, 0.94), 0.15, 0.1, 1.1)
 	laptop_node.add_child(lap_screen)
 
-	# Food delivery bag on desk (hidden until brought back from corridor)
+	# Food delivery bag + mysterious brown envelope on desk
 	food_desk_node = AssetFactory.make_box_collider(self, Vector3(0.24, 0.28, 0.20), Vector3(2.38, 0.92, -1.68), AssetFactory.make_solid_material(Color(0.74, 0.56, 0.36), 0.85), false)
 	food_desk_node.visible = false
+	envelope_desk_node = AssetFactory.make_box_collider(self, Vector3(0.22, 0.02, 0.16), Vector3(2.32, 0.795, -0.68), AssetFactory.make_solid_material(Color(0.68, 0.52, 0.34), 0.88), false)
+	envelope_desk_node.visible = false
+
+	# Second eerie paper note slipped under Room 304 door in Act 3!
+	under_door_note_node = AssetFactory.make_box_collider(self, Vector3(0.22, 0.015, 0.16), Vector3(1.15, 0.012, 2.15), AssetFactory.make_solid_material(Color(0.92, 0.90, 0.84), 0.88, 0.0, 0.18), false)
+	under_door_note_node.visible = false
+
+	# Bathroom upper ventilation window
+	vent_window_node = AssetFactory.make_box_collider(self, Vector3(0.12, 0.42, 0.78), Vector3(5.06, 2.1, 1.15), AssetFactory.make_solid_material(Color(0.12, 0.16, 0.22), 0.3, 0.4), false)
 
 	# Corridor stairwell delivery table + food bag (at far left end of hallway X = -6.6)
 	AssetFactory.make_box_collider(self, Vector3(0.75, 0.78, 1.05), Vector3(-6.75, 0.39, 3.6), wood_mat)
@@ -198,27 +221,27 @@ func _build_props() -> void:
 	for rx in [-5.4, -3.2, -1.1]:
 		AssetFactory.make_box_collider(self, Vector3(1.0, 2.15, 0.08), Vector3(rx, 1.075, 4.60), door_mat, false)
 
-	# Outdoor rain particles outside balcony
-	var rain := GPUParticles3D.new()
-	rain.amount = 380
-	rain.lifetime = 0.7
-	rain.position = Vector3(0.0, 4.8, -5.2)
-	var pm := ParticleProcessMaterial.new()
-	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	pm.emission_box_extents = Vector3(5.0, 0.3, 2.0)
-	pm.direction = Vector3(0.05, -1.0, 0.04)
-	pm.initial_velocity_min = 10.0
-	pm.initial_velocity_max = 14.0
-	rain.process_material = pm
-	var dm := BoxMesh.new()
-	dm.size = Vector3(0.012, 0.36, 0.012)
-	var dmat := StandardMaterial3D.new()
-	dmat.albedo_color = Color(0.68, 0.78, 0.86, 0.32)
-	dmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	dm.material = dmat
-	rain.draw_pass_1 = dm
-	add_child(rain)
+	# 100% DRY MOONLIT SUMMER NIGHT outside balcony (ZERO rain!)
+	var moon := MeshInstance3D.new()
+	var mm := SphereMesh.new()
+	mm.radius = 2.6
+	moon.mesh = mm
+	moon.material_override = AssetFactory.make_solid_material(Color(0.92, 0.94, 0.98), 0.2, 0.0, 2.0)
+	moon.position = Vector3(8.0, 14.5, -42.0)
+	add_child(moon)
+
+	var moon_dir := DirectionalLight3D.new()
+	moon_dir.rotation_degrees = Vector3(-28.0, 16.0, 0.0)
+	moon_dir.light_color = Color(0.64, 0.74, 0.92)
+	moon_dir.light_energy = 0.28
+	add_child(moon_dir)
+
+	# Distant courtyard dark silhouette seen from balcony in Act 1!
+	balcony_shadow_node = AssetFactory.spawn_glb("intruder.glb")
+	balcony_shadow_node.position = Vector3(-2.6, -3.2, -11.5)
+	balcony_shadow_node.rotation_degrees.y = 18.0
+	balcony_shadow_node.visible = false
+	add_child(balcony_shadow_node)
 
 
 func _build_lighting() -> void:
@@ -326,6 +349,12 @@ func _setup_hiding_spots() -> void:
 
 func set_room_door_open(open: bool) -> void:
 	_room_door_deg = -84.0 if open else 0.0
+
+
+func set_chain_locked(locked: bool) -> void:
+	chain_lock_mesh.material_override = AssetFactory.make_solid_material(
+		Color(0.88, 0.25, 0.22) if locked else Color(0.65, 0.68, 0.70), 0.35, 0.7
+	)
 
 
 func set_bath_door_open(open: bool) -> void:

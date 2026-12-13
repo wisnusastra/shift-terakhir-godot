@@ -349,6 +349,75 @@ def gen_interact_click():
     save_wav("sfx_interact_click", y * 0.6)
 
 
+def gen_night_crickets():
+    """Dry tropical Indonesian midnight ambience: crickets + soft warm breeze (NO rain!)."""
+    rng = np.random.default_rng(301)
+    dur = 8.4
+    n = int(SR * dur)
+    t = np.linspace(0, dur, n, endpoint=False)
+    # Soft night air breeze
+    breeze = lowpass(rng.standard_normal(n), 280.0) * 0.14 * (0.7 + 0.3 * np.sin(2 * np.pi * 0.25 * t))
+    crickets = np.zeros(n, dtype=np.float64)
+    # Two layered tropical cricket rhythms (4.2 kHz and 4.9 kHz)
+    for freq, rate, phase_off, amp in [(4250.0, 2.8, 0.0, 0.11), (4880.0, 3.3, 1.4, 0.08)]:
+        pulse = np.maximum(0.0, np.sin(2 * np.pi * rate * t + phase_off)) ** 4
+        chirp = (0.5 + 0.5 * np.sin(2 * np.pi * 24.0 * t)) * pulse
+        crickets += np.sin(2 * np.pi * freq * t) * chirp * amp
+    y = make_loop_seamless(breeze + crickets, 0.4)
+    save_wav("amb_night_crickets", y * 0.55)
+
+
+def gen_wind_gust():
+    """Eerie dry midnight wind sweeping across empty streets & corridors."""
+    rng = np.random.default_rng(302)
+    dur = 8.4
+    n = int(SR * dur)
+    t = np.linspace(0, dur, n, endpoint=False)
+    raw = rng.standard_normal(n)
+    gust_env = 0.45 + 0.55 * (0.5 - 0.5 * np.cos(2 * np.pi * 0.25 * t))
+    wind_lo = lowpass(raw, 340.0) * 0.55 * gust_env
+    howl = bandpass(raw, 420.0, 920.0) * 0.22 * (gust_env ** 1.5)
+    y = make_loop_seamless(wind_lo + howl, 0.4)
+    save_wav("amb_wind_gust", y * 0.58)
+
+
+def gen_distant_dog():
+    """Eerie distant midnight dog howl from an Indonesian neighborhood alley."""
+    dur = 2.6
+    t = np.linspace(0, dur, int(SR * dur), endpoint=False)
+    env = np.sin(np.pi * np.clip(t / dur, 0, 1)) ** 1.6
+    f = 340.0 + 135.0 * np.sin(np.pi * np.clip(t / 1.5, 0, 1)) - 65.0 * np.clip((t - 1.2) / 1.4, 0, 1)
+    phase = 2 * np.pi * np.cumsum(f) / SR
+    y = (np.sin(phase) * 0.65 + np.sin(2 * phase) * 0.24 + np.sin(3 * phase) * 0.08) * env
+    y = lowpass(y, 1200.0)
+    y = add_room_reverb(y, 0.75, 0.55)
+    save_wav("sfx_distant_dog", y * 0.42)
+
+
+def gen_car_passby():
+    """Lone late-night car speeding past the highway outside Jaya Mart."""
+    rng = np.random.default_rng(303)
+    dur = 3.2
+    n = int(SR * dur)
+    t = np.linspace(0, dur, n, endpoint=False)
+    env = np.exp(-((t - 1.55) ** 2) / 0.38)
+    doppler_f = 135.0 - 48.0 * np.tanh((t - 1.55) * 1.6)
+    phase = 2 * np.pi * np.cumsum(doppler_f) / SR
+    engine = (np.sin(phase) * 0.45 + np.sin(2 * phase) * 0.22) * env
+    tire = bandpass(rng.standard_normal(n), 220.0, 1400.0) * env * 0.55
+    save_wav("sfx_car_passby", lowpass(engine + tire, 1600.0) * 0.55)
+
+
+def gen_paper_rustle():
+    """Crisp realistic paper/envelope/logbook rustle when inspecting clues."""
+    rng = np.random.default_rng(304)
+    dur = 0.42
+    t = np.linspace(0, dur, int(SR * dur), endpoint=False)
+    env = (np.sin(np.pi * t / dur) ** 0.7) * (0.55 + 0.45 * np.sin(2 * np.pi * 11.0 * t))
+    y = bandpass(rng.standard_normal(len(t)), 1400.0, 6200.0) * env
+    save_wav("sfx_paper_rustle", y * 0.65)
+
+
 if __name__ == "__main__":
     gen_rain_canopy()
     gen_fridge_hum()
@@ -369,4 +438,9 @@ if __name__ == "__main__":
     gen_caught_stinger()
     gen_text_blip()
     gen_interact_click()
-    print("All 19 horror audio files generated!")
+    gen_night_crickets()
+    gen_wind_gust()
+    gen_distant_dog()
+    gen_car_passby()
+    gen_paper_rustle()
+    print("All 24 horror & dynamic weather audio files generated!")

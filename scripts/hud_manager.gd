@@ -13,6 +13,7 @@ signal retry_checkpoint_pressed()
 signal return_title_pressed()
 signal cctv_closed()
 signal peephole_closed()
+signal document_closed()
 signal settings_changed(volume: float, sens: float, vhs_on: bool, touch_on: bool)
 
 # VHS Post-processing layer (lives on CanvasLayer 1, HUD on CanvasLayer 2)
@@ -63,6 +64,12 @@ var peephole_overlay: Control
 var peephole_tex: TextureRect
 var peephole_caption: Label
 var peephole_open := false
+
+# Document / Clue Note Reader Overlay
+var doc_overlay: ColorRect
+var doc_title: Label
+var doc_body: Label
+var doc_open := false
 
 # Title, Intro, Ending, Pause Overlays
 var title_overlay: Control
@@ -115,6 +122,7 @@ func _ready() -> void:
 	_build_dialogue_ui()
 	_build_cctv_ui()
 	_build_peephole_ui()
+	_build_document_ui()
 	_build_touch_controls()
 	_build_title_screen()
 	_build_intro_screen()
@@ -471,6 +479,46 @@ func _build_peephole_ui() -> void:
 	peephole_overlay.add_child(close_btn)
 
 
+func _build_document_ui() -> void:
+	doc_overlay = ColorRect.new()
+	doc_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	doc_overlay.color = Color(0.015, 0.018, 0.024, 0.86)
+	doc_overlay.visible = false
+	add_child(doc_overlay)
+
+	var paper := PanelContainer.new()
+	paper.set_anchors_preset(Control.PRESET_CENTER)
+	paper.offset_left = -330
+	paper.offset_right = 330
+	paper.offset_top = -225
+	paper.offset_bottom = 225
+	paper.add_theme_stylebox_override("panel", _make_style(Color(0.89, 0.86, 0.78, 0.98), Color(0.32, 0.28, 0.22), 6, 24))
+	doc_overlay.add_child(paper)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	paper.add_child(vb)
+
+	doc_title = Label.new()
+	doc_title.add_theme_font_size_override("font_size", 20)
+	doc_title.add_theme_color_override("font_color", Color(0.45, 0.12, 0.12))
+	vb.add_child(doc_title)
+
+	var sep := HSeparator.new()
+	vb.add_child(sep)
+
+	doc_body = Label.new()
+	doc_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	doc_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	doc_body.add_theme_font_size_override("font_size", 15)
+	doc_body.add_theme_color_override("font_color", Color(0.14, 0.13, 0.11))
+	vb.add_child(doc_body)
+
+	var close_btn := _make_button("Tutup Catatan [E / ESC]", Color(0.20, 0.16, 0.14), Color(0.45, 0.36, 0.30), 14)
+	close_btn.pressed.connect(func(): document_closed.emit())
+	vb.add_child(close_btn)
+
+
 func _build_touch_controls() -> void:
 	touch_root = Control.new()
 	touch_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -585,14 +633,14 @@ func _build_title_screen() -> void:
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.add_theme_font_size_override("font_size", 14)
 	desc.add_theme_color_override("font_color", Color(0.76, 0.80, 0.78))
-	desc.text = "Antologi horor psikologis realistis berlatar malam di Indonesia. Gunakan headset untuk audio 3D."
+	desc.text = "Antologi horor psikologis realistis 5 babak dengan investigasi bukti, cuaca malam dinamis, dan multi-ending. Gunakan headset untuk audio 3D."
 	vb.add_child(desc)
 
-	var btn_ep1 := _make_button("EPISODE 1 — JAYA MART 24 JAM (01:15 WIB)", Color(0.42, 0.13, 0.13, 0.95), Color(0.85, 0.36, 0.34), 16)
+	var btn_ep1 := _make_button("EPISODE 1 — JAYA MART 24 JAM (00:30 WIB)", Color(0.42, 0.13, 0.13, 0.95), Color(0.85, 0.36, 0.34), 16)
 	btn_ep1.pressed.connect(func(): episode_selected.emit(1))
 	vb.add_child(btn_ep1)
 
-	var btn_ep2 := _make_button("EPISODE 2 — KAMAR 304 KOSTAN LT.2 (23:40 WIB)", Color(0.12, 0.22, 0.30, 0.95), Color(0.42, 0.66, 0.78), 16)
+	var btn_ep2 := _make_button("EPISODE 2 — KAMAR 304 KOSTAN LT.2 (23:20 WIB)", Color(0.12, 0.22, 0.30, 0.95), Color(0.42, 0.66, 0.78), 16)
 	btn_ep2.pressed.connect(func(): episode_selected.emit(2))
 	vb.add_child(btn_ep2)
 
@@ -671,7 +719,7 @@ func _build_ending_screen() -> void:
 	hb.add_theme_constant_override("separation", 14)
 	box.add_child(hb)
 
-	retry_btn = _make_button("Ulangi Checkpoint Babak 3", Color(0.45, 0.14, 0.14), Color(0.88, 0.38, 0.36), 15)
+	retry_btn = _make_button("Ulangi Checkpoint Babak 5", Color(0.45, 0.14, 0.14), Color(0.88, 0.38, 0.36), 15)
 	retry_btn.pressed.connect(func(): retry_checkpoint_pressed.emit())
 	hb.add_child(retry_btn)
 
@@ -748,7 +796,7 @@ func _process(delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	# Multi-touch joystick (left 45% of screen) & touch-look (right 55%)
-	if touch_enabled and touch_root.visible and not phone_open and not dialogue_open and not cctv_open and not peephole_open:
+	if touch_enabled and touch_root.visible and not phone_open and not dialogue_open and not cctv_open and not peephole_open and not doc_open:
 		var vp_w := get_viewport().get_visible_rect().size.x
 		if event is InputEventScreenTouch:
 			var st := event as InputEventScreenTouch
@@ -789,6 +837,9 @@ func _input(event: InputEvent) -> void:
 			return
 		if peephole_open and (kc == KEY_E or kc == KEY_ESCAPE):
 			peephole_closed.emit()
+			return
+		if doc_open and (kc == KEY_E or kc == KEY_ESCAPE or kc == KEY_SPACE):
+			document_closed.emit()
 			return
 		if dialogue_open:
 			if kc == KEY_1:
@@ -832,12 +883,14 @@ func show_title(visible_flag: bool) -> void:
 		dialogue_panel.visible = false
 		cctv_overlay.visible = false
 		peephole_overlay.visible = false
+		doc_overlay.visible = false
 		peek_overlay.visible = false
 		breath_panel.visible = false
 		phone_open = false
 		dialogue_open = false
 		cctv_open = false
 		peephole_open = false
+		doc_open = false
 
 
 func show_intro(text: String) -> void:
@@ -985,3 +1038,15 @@ func set_peephole_open(open: bool, tex: Texture2D = null, caption := "") -> void
 	if tex != null:
 		peephole_tex.texture = tex
 	peephole_caption.text = caption
+
+
+func show_document(title: String, body: String) -> void:
+	doc_open = true
+	doc_overlay.visible = true
+	doc_title.text = title
+	doc_body.text = body
+
+
+func hide_document() -> void:
+	doc_open = false
+	doc_overlay.visible = false

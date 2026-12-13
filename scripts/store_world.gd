@@ -8,9 +8,14 @@ var backroom_light: OmniLight3D
 var fridge_light: OmniLight3D
 var emergency_light: OmniLight3D
 var street_light: OmniLight3D
+var moon_light: DirectionalLight3D
+var moon_mesh: MeshInstance3D
+var rain_particles: GPUParticles3D
+var glass_mat: ShaderMaterial
 var lightning_light: DirectionalLight3D
 var police_blue: OmniLight3D
 var police_red: OmniLight3D
+var current_weather := "clear_night"
 
 # Smooth spring-animated doors
 var front_door_pivot: Node3D
@@ -20,7 +25,11 @@ var _front_target_deg := 0.0
 var _backroom_target_deg := 0.0
 var _rear_target_deg := 0.0
 
-# Key gameplay props
+# Key gameplay & investigation props
+var logbook_node: Node3D
+var office_report_node: Node3D
+var cigarette_clue_node: Node3D
+var spare_key_node: Node3D
 var restock_box_backroom: Node3D
 var restock_box_fridge: Node3D
 var trash_bag_indoor: Node3D
@@ -89,9 +98,10 @@ func _build_architecture() -> void:
 	var back_mat := AssetFactory.make_pbr_material("backroom_wall", Vector3(2.5, 1.0, 1.0), 0.92, 0.02)
 	var frame_mat := AssetFactory.make_solid_material(Color(0.14, 0.16, 0.18), 0.55, 0.45)
 
-	# Rain-streaked glass shader
-	var glass_mat := ShaderMaterial.new()
+	# Storefront glass shader (starts completely dry in clear_night!)
+	glass_mat = ShaderMaterial.new()
 	glass_mat.shader = load("res://shaders/rain_glass.gdshader")
+	glass_mat.set_shader_parameter("rain_amount", 0.0)
 
 	# Main floor (10m wide x 12m deep: X in [-5..5], Z in [-6..6])
 	AssetFactory.make_box_collider(self, Vector3(10.4, 0.2, 12.4), Vector3(0, -0.1, 0), floor_mat, true, false)
@@ -177,8 +187,9 @@ func _build_interior_props() -> void:
 	AssetFactory.make_box_collider(self, Vector3(1.85, 1.02, 0.65), Vector3(-3.85, 0.51, -1.25), counter_mat)
 	AssetFactory.add_contact_shadow(self, 1.2, 3.2, Vector3(-2.55, 0.0, -2.4))
 
-	# POS Register & Live CCTV Monitor on Counter
+	# POS Register, Logbook & Live CCTV Monitor on Counter
 	AssetFactory.make_box_collider(self, Vector3(0.42, 0.34, 0.36), Vector3(-2.52, 1.19, -2.15), dark_metal, false)
+	logbook_node = AssetFactory.make_box_collider(self, Vector3(0.28, 0.03, 0.36), Vector3(-2.58, 1.035, -1.62), AssetFactory.make_solid_material(Color(0.58, 0.20, 0.18), 0.78), false)
 	cctv_monitor_node = AssetFactory.make_box_collider(self, Vector3(0.38, 0.32, 0.24), Vector3(-2.52, 1.20, -3.15), dark_metal, false)
 	var cctv_glow := MeshInstance3D.new()
 	var qm := QuadMesh.new()
@@ -234,9 +245,11 @@ func _build_interior_props() -> void:
 	AssetFactory.make_box_collider(self, Vector3(0.78, 2.05, 0.68), Vector3(-4.35, 1.025, 4.75), locker_mat)
 	AssetFactory.add_contact_shadow(self, 1.05, 0.95, Vector3(-4.35, 0.0, 4.75))
 
-	# Backroom office desk (Spot D)
+	# Backroom office desk (Spot D) + Investigation folder & spare key
 	AssetFactory.make_box_collider(self, Vector3(1.45, 0.84, 0.78), Vector3(-2.45, 0.42, 5.25), counter_mat)
 	AssetFactory.add_contact_shadow(self, 1.75, 1.05, Vector3(-2.45, 0.0, 5.25))
+	office_report_node = AssetFactory.make_box_collider(self, Vector3(0.34, 0.03, 0.26), Vector3(-2.65, 0.855, 5.22), AssetFactory.make_solid_material(Color(0.84, 0.76, 0.56), 0.82), false)
+	spare_key_node = AssetFactory.make_box_collider(self, Vector3(0.12, 0.02, 0.06), Vector3(-2.12, 0.855, 5.22), AssetFactory.make_solid_material(Color(0.82, 0.72, 0.32), 0.3, 0.8), false)
 
 	# Restock cardboard boxes
 	restock_box_backroom = AssetFactory.make_box_collider(self, Vector3(0.48, 0.38, 0.42), Vector3(0.25, 0.19, 4.65), cardboard_mat)
@@ -281,9 +294,26 @@ func _build_exterior_and_rain() -> void:
 	# Dark backing box behind neon sign
 	AssetFactory.make_box_collider(self, Vector3(6.8, 1.25, 0.22), Vector3(0.0, 3.72, -8.58), canopy_mat, false)
 
-	# Outdoor Dumpster on left parking corner
+	# Outdoor Dumpster on left parking corner + glowing fresh cigarette butt clue!
 	dumpster_node = AssetFactory.make_box_collider(self, Vector3(1.25, 1.05, 0.88), Vector3(-6.2, 0.525, -8.4), AssetFactory.make_solid_material(Color(0.14, 0.24, 0.17), 0.72, 0.28))
 	AssetFactory.add_contact_shadow(self, 1.5, 1.1, Vector3(-6.2, 0.0, -8.4))
+	cigarette_clue_node = AssetFactory.make_box_collider(self, Vector3(0.14, 0.03, 0.08), Vector3(-5.1, 0.02, -7.2), AssetFactory.make_solid_material(Color(0.96, 0.36, 0.12), 0.3, 0.0, 2.2), false)
+	cigarette_clue_node.visible = false
+
+	# Pale full moon high in the clear night sky (visible during clear_night & foggy_wind!)
+	moon_mesh = MeshInstance3D.new()
+	var mm := SphereMesh.new()
+	mm.radius = 2.4
+	moon_mesh.mesh = mm
+	moon_mesh.material_override = AssetFactory.make_solid_material(Color(0.88, 0.92, 0.98), 0.2, 0.0, 1.8)
+	moon_mesh.position = Vector3(-12.0, 20.0, -48.0)
+	add_child(moon_mesh)
+
+	moon_light = DirectionalLight3D.new()
+	moon_light.rotation_degrees = Vector3(-34.0, -18.0, 0.0)
+	moon_light.light_color = Color(0.62, 0.72, 0.88)
+	moon_light.light_energy = 0.22
+	add_child(moon_light)
 
 	# Intruder's dark matic scooter parked ominously outside (hidden until Act 2!)
 	scooter_node = AssetFactory.spawn_glb("scooter.glb")
@@ -301,11 +331,12 @@ func _build_exterior_and_rain() -> void:
 	AssetFactory.add_contact_shadow(police_car_node, 2.2, 4.5)
 	add_child(police_car_node)
 
-	# 3D Falling Midnight Rain Particles outside
-	var rain := GPUParticles3D.new()
-	rain.amount = 650
-	rain.lifetime = 0.75
-	rain.position = Vector3(0.0, 6.2, -10.2)
+	# 3D Falling Rain Particles outside (OFF by default in clear_night & foggy_wind!)
+	rain_particles = GPUParticles3D.new()
+	rain_particles.amount = 650
+	rain_particles.lifetime = 0.75
+	rain_particles.emitting = false
+	rain_particles.position = Vector3(0.0, 6.2, -10.2)
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	pm.emission_box_extents = Vector3(9.5, 0.4, 4.2)
@@ -313,7 +344,7 @@ func _build_exterior_and_rain() -> void:
 	pm.initial_velocity_min = 11.0
 	pm.initial_velocity_max = 15.0
 	pm.gravity = Vector3(0, -4.0, 0)
-	rain.process_material = pm
+	rain_particles.process_material = pm
 	var drop_mesh := BoxMesh.new()
 	drop_mesh.size = Vector3(0.012, 0.38, 0.012)
 	var drop_mat := StandardMaterial3D.new()
@@ -321,8 +352,8 @@ func _build_exterior_and_rain() -> void:
 	drop_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	drop_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	drop_mesh.material = drop_mat
-	rain.draw_pass_1 = drop_mesh
-	add_child(rain)
+	rain_particles.draw_pass_1 = drop_mesh
+	add_child(rain_particles)
 
 
 func _build_lighting() -> void:
@@ -496,6 +527,45 @@ func set_front_locked(locked: bool) -> void:
 	)
 
 
+func set_weather(weather: String) -> void:
+	current_weather = weather
+	match weather:
+		"clear_night":
+			rain_particles.emitting = false
+			glass_mat.set_shader_parameter("rain_amount", 0.0)
+			moon_mesh.visible = true
+			moon_light.light_energy = 0.24
+			world_env.environment.background_color = Color(0.022, 0.032, 0.052)
+			world_env.environment.fog_light_color = Color(0.032, 0.046, 0.068)
+			world_env.environment.fog_density = 0.024
+		"foggy_wind":
+			rain_particles.emitting = false
+			glass_mat.set_shader_parameter("rain_amount", 0.0)
+			moon_mesh.visible = true
+			moon_light.light_energy = 0.14
+			world_env.environment.background_color = Color(0.030, 0.038, 0.044)
+			world_env.environment.fog_light_color = Color(0.060, 0.072, 0.078)
+			world_env.environment.fog_density = 0.062
+		"drizzle":
+			rain_particles.emitting = true
+			rain_particles.amount_ratio = 0.32
+			glass_mat.set_shader_parameter("rain_amount", 0.45)
+			moon_mesh.visible = false
+			moon_light.light_energy = 0.06
+			world_env.environment.background_color = Color(0.018, 0.024, 0.034)
+			world_env.environment.fog_light_color = Color(0.040, 0.050, 0.062)
+			world_env.environment.fog_density = 0.052
+		"storm":
+			rain_particles.emitting = true
+			rain_particles.amount_ratio = 1.0
+			glass_mat.set_shader_parameter("rain_amount", 1.0)
+			moon_mesh.visible = false
+			moon_light.light_energy = 0.0
+			world_env.environment.background_color = Color(0.012, 0.016, 0.024)
+			world_env.environment.fog_light_color = Color(0.028, 0.036, 0.048)
+			world_env.environment.fog_density = 0.068
+
+
 func set_power_on(on: bool) -> void:
 	for i in range(ceiling_lights.size()):
 		ceiling_lights[i].light_energy = 1.65 if on else 0.0
@@ -504,7 +574,8 @@ func set_power_on(on: bool) -> void:
 	fridge_light.light_energy = 1.15 if on else 0.28
 	emergency_light.light_energy = 0.25 if on else 1.45
 	world_env.environment.ambient_light_energy = 0.36 if on else 0.06
-	world_env.environment.fog_density = 0.045 if on else 0.088
+	if not on:
+		world_env.environment.fog_density = 0.088
 
 
 func update_environment(delta: float, power_on: bool, flicker_active: bool, police_active: bool) -> void:
@@ -513,7 +584,7 @@ func update_environment(delta: float, power_on: bool, flicker_active: bool, poli
 	backroom_door_pivot.rotation_degrees.y = lerpf(backroom_door_pivot.rotation_degrees.y, _backroom_target_deg, minf(1.0, delta * 6.5))
 	rear_door_pivot.rotation_degrees.y = lerpf(rear_door_pivot.rotation_degrees.y, _rear_target_deg, minf(1.0, delta * 5.0))
 
-	# Creepy fluorescent flicker on aisle 2 in Act 2
+	# Creepy fluorescent flicker on aisle 2
 	if power_on and flicker_active:
 		_flicker_timer -= delta
 		if _flicker_timer <= 0.0:
@@ -522,17 +593,19 @@ func update_environment(delta: float, power_on: bool, flicker_active: bool, poli
 			ceiling_lights[1].light_energy = 0.25 if dim else 1.65
 			ceiling_mats[1].emission_energy_multiplier = 0.35 if dim else 1.9
 	elif not power_on:
-		# Subtle dying fridge glow flicker during blackout
 		fridge_light.light_energy = 0.24 + sin(Time.get_ticks_msec() * 0.014) * 0.08
 
-	# Storm lightning flashes through storefront window
-	_lightning_timer -= delta
-	if _lightning_timer <= 0.0:
-		_lightning_timer = randf_range(11.0, 22.0)
-		_lightning_flash = 1.4
+	# Storm lightning ONLY during storm weather (never in clear night!)
+	if current_weather == "storm":
+		_lightning_timer -= delta
+		if _lightning_timer <= 0.0:
+			_lightning_timer = randf_range(9.0, 18.0)
+			_lightning_flash = 1.4
 	if _lightning_flash > 0.0:
 		_lightning_flash = maxf(0.0, _lightning_flash - delta * 3.8)
 		lightning_light.light_energy = _lightning_flash
+	else:
+		lightning_light.light_energy = 0.0
 
 	# Police red/blue rotator sweep
 	if police_active:

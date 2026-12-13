@@ -687,7 +687,7 @@ func _build_title_screen() -> void:
 	var tag := Label.new()
 	tag.add_theme_font_size_override("font_size", 13)
 	tag.add_theme_color_override("font_color", Color(0.92, 0.34, 0.32))
-	tag.text = "● VHS ARCHIVE — GODOT 4 PSX EDITION"
+	tag.text = "● VHS ARCHIVE — ANALOG HORROR EDITION"
 	vb.add_child(tag)
 
 	var title := Label.new()

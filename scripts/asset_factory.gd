@@ -8,6 +8,8 @@ const PSX_RIG_DIR := "res://assets/psx/rigged/"
 const PSX_WORLD_DIR := "res://assets/psx/world/"
 const PSX_DETAIL_DIR := "res://assets/psx/details/"
 const PSX_PROP_DIR := "res://assets/psx/props/"
+const F2F_DIR := "res://assets/f2f/"
+const F2F_TEX_DIR := "res://assets/f2f/textures/"
 const PSX_SKY_HDR := "res://assets/psx/sky/psx_nightsky.hdr"
 const PSX_DAYSKY_HDR := "res://assets/psx/sky/psx_daysky.hdr"
 const MODEL_DIR := "res://assets/models/"
@@ -30,19 +32,20 @@ static func load_tex(filename: String) -> Texture2D:
 static func make_psx_texture_material(
 	res_path: String,
 	uv_scale := Vector3.ONE,
-	roughness := 0.86,
+	roughness := 0.84,
 	metallic := 0.02,
 	emission_energy := 0.0,
 	emission_tint := Color(1, 1, 1)
 ) -> StandardMaterial3D:
-	var key := "psx_%s_%s_%.2f_%.2f" % [res_path, str(uv_scale), roughness, emission_energy]
+	var key := "f2ftex_%s_%s_%.2f_%.2f" % [res_path, str(uv_scale), roughness, emission_energy]
 	if _mat_cache.has(key):
 		return _mat_cache[key]
 	var mat := StandardMaterial3D.new()
 	var tex := load_tex(res_path)
 	if tex != null:
 		mat.albedo_texture = tex
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	# Smooth realistic anisotropic filtering (authentic Fears to Fathom realism, NOT crunchy PS1 pixels!)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_scale = uv_scale
 	mat.roughness = roughness
 	mat.metallic = metallic
@@ -54,6 +57,18 @@ static func make_psx_texture_material(
 			mat.emission_texture = tex
 			mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
 	_mat_cache[key] = mat
+	return mat
+
+
+static func make_f2f_material(
+	tex_filename: String,
+	uv_scale := Vector3.ONE,
+	roughness := 0.85,
+	metallic := 0.04,
+	triplanar := false
+) -> StandardMaterial3D:
+	var mat := make_psx_texture_material(F2F_TEX_DIR + tex_filename, uv_scale, roughness, metallic)
+	mat.uv1_triplanar = triplanar
 	return mat
 
 
@@ -74,7 +89,7 @@ static func make_pbr_material(
 	var albedo := load_tex(base_name + ".png")
 	if albedo != null:
 		mat.albedo_texture = albedo
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_scale = uv_scale
 	mat.uv1_triplanar = triplanar
 	mat.metallic = metallic
@@ -130,7 +145,7 @@ static func make_psx_night_sky() -> Sky:
 	var hdr: Texture2D = load_tex(PSX_SKY_HDR)
 	if hdr != null:
 		sky_mat.panorama = hdr
-		sky_mat.energy_multiplier = 0.65
+		sky_mat.energy_multiplier = 0.55
 	sky.sky_material = sky_mat
 	return sky
 
@@ -146,7 +161,7 @@ static func make_psx_day_sky(energy := 0.85) -> Sky:
 	return sky
 
 
-static func _apply_psx_filter_recursive(root: Node) -> void:
+static func _apply_smooth_filter_recursive(root: Node) -> void:
 	var stack: Array[Node] = [root]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
@@ -157,11 +172,21 @@ static func _apply_psx_filter_recursive(root: Node) -> void:
 					var m := mi.mesh.surface_get_material(s)
 					if m is StandardMaterial3D:
 						var dup := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
-						dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-						dup.roughness = maxf(dup.roughness, 0.72)
+						dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+						dup.roughness = maxf(dup.roughness, 0.52)
 						mi.set_surface_override_material(s, dup)
 		for child in cur.get_children():
 			stack.append(child)
+
+
+static func spawn_f2f(subpath: String, uniform_scale := 1.0) -> Node3D:
+	var sc: PackedScene = load(F2F_DIR + subpath)
+	if sc == null:
+		return Node3D.new()
+	var root := sc.instantiate() as Node3D
+	root.scale = Vector3.ONE * uniform_scale
+	_apply_smooth_filter_recursive(root)
+	return root
 
 
 static func spawn_psx_rigged(filename: String) -> Node3D:
@@ -169,7 +194,7 @@ static func spawn_psx_rigged(filename: String) -> Node3D:
 	if sc == null:
 		return Node3D.new()
 	var root := sc.instantiate() as Node3D
-	_apply_psx_filter_recursive(root)
+	_apply_smooth_filter_recursive(root)
 	return root
 
 
@@ -179,7 +204,7 @@ static func spawn_psx_world(filename: String, uniform_scale := 1.0) -> Node3D:
 		return Node3D.new()
 	var root := sc.instantiate() as Node3D
 	root.scale = Vector3.ONE * uniform_scale
-	_apply_psx_filter_recursive(root)
+	_apply_smooth_filter_recursive(root)
 	return root
 
 
@@ -189,7 +214,7 @@ static func spawn_psx_detail(filename: String, uniform_scale := 1.0) -> Node3D:
 		return Node3D.new()
 	var root := sc.instantiate() as Node3D
 	root.scale = Vector3.ONE * uniform_scale
-	_apply_psx_filter_recursive(root)
+	_apply_smooth_filter_recursive(root)
 	return root
 
 
@@ -211,10 +236,66 @@ static func add_contact_shadow(parent: Node3D, width: float, depth: float, pos :
 	return mi
 
 
+static func add_room_trim(parent: Node3D, min_x: float, max_x: float, min_z: float, max_z: float, ceil_y := 2.95, col := Color(0.15, 0.11, 0.09)) -> void:
+	# Architectural baseboards (plint lantai) & ceiling crown molding — eliminates bare flat-box look!
+	var trim_mat := make_solid_material(col, 0.65, 0.05)
+	var w := max_x - min_x
+	var d := max_z - min_z
+	var cx := (min_x + max_x) * 0.5
+	var cz := (min_z + max_z) * 0.5
+	for y_pos in [0.06, ceil_y - 0.05]:
+		var h := 0.12 if y_pos < 0.5 else 0.08
+		make_box_collider(parent, Vector3(w, h, 0.05), Vector3(cx, y_pos, min_z + 0.11), trim_mat, false, false)
+		make_box_collider(parent, Vector3(w, h, 0.05), Vector3(cx, y_pos, max_z - 0.11), trim_mat, false, false)
+		make_box_collider(parent, Vector3(0.05, h, d), Vector3(min_x + 0.11, y_pos, cz), trim_mat, false, false)
+		make_box_collider(parent, Vector3(0.05, h, d), Vector3(max_x - 0.11, y_pos, cz), trim_mat, false, false)
+
+
+static func add_door_frame(parent: Node3D, center_pos: Vector3, width: float, height: float, along_z := false, col := Color(0.16, 0.11, 0.08)) -> void:
+	var fmat := make_solid_material(col, 0.62, 0.05)
+	var thick := 0.10
+	var depth := 0.24
+	if along_z:
+		make_box_collider(parent, Vector3(depth, height, thick), center_pos + Vector3(0, height * 0.5, -width * 0.5), fmat, false, false)
+		make_box_collider(parent, Vector3(depth, height, thick), center_pos + Vector3(0, height * 0.5, width * 0.5), fmat, false, false)
+		make_box_collider(parent, Vector3(depth, thick, width + thick * 2.0), center_pos + Vector3(0, height + thick * 0.5, 0), fmat, false, false)
+	else:
+		make_box_collider(parent, Vector3(thick, height, depth), center_pos + Vector3(-width * 0.5, height * 0.5, 0), fmat, false, false)
+		make_box_collider(parent, Vector3(thick, height, depth), center_pos + Vector3(width * 0.5, height * 0.5, 0), fmat, false, false)
+		make_box_collider(parent, Vector3(width + thick * 2.0, thick, depth), center_pos + Vector3(0, height + thick * 0.5, 0), fmat, false, false)
+
+
+static func add_power_wire(parent: Node3D, p1: Vector3, p2: Vector3, sag := 0.55) -> void:
+	# Realistic sagging overhead utility cable between concrete power poles!
+	var wire_mat := make_solid_material(Color(0.04, 0.04, 0.05), 0.9, 0.1)
+	var segs := 6
+	var prev := p1
+	for i in range(1, segs + 1):
+		var t := float(i) / float(segs)
+		var cur := p1.lerp(p2, t)
+		cur.y -= sin(t * PI) * sag
+		var mid := (prev + cur) * 0.5
+		var diff := cur - prev
+		var length := diff.length()
+		if length > 0.01:
+			var mi := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.025, 0.025, length)
+			mi.mesh = bm
+			mi.material_override = wire_mat
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(mi)
+			mi.global_position = mid
+			mi.look_at(cur, Vector3.UP)
+		prev = cur
+
+
 static func spawn_glb(filename: String) -> Node3D:
 	var scene: PackedScene = load(MODEL_DIR + filename)
 	if scene != null:
-		return scene.instantiate() as Node3D
+		var root := scene.instantiate() as Node3D
+		_apply_smooth_filter_recursive(root)
+		return root
 	return Node3D.new()
 
 
@@ -225,7 +306,6 @@ static func spawn_psx_prop(filename: String, uniform_scale := 1.0, keep_lod_name
 	var root := scene.instantiate() as Node3D
 	root.scale = Vector3.ONE * uniform_scale
 
-	# Optionally prune duplicate LOD meshes (e.g. keep only A_LOD2 on pine trees for fast PSX look)
 	var stack: Array[Node] = [root]
 	while not stack.is_empty():
 		var cur: Node = stack.pop_back()
@@ -237,15 +317,14 @@ static func spawn_psx_prop(filename: String, uniform_scale := 1.0, keep_lod_name
 					mi.queue_free()
 					continue
 				else:
-					# Asset packs often line up LOD0..LOD3 side-by-side in Blender — recenter kept LOD to origin!
 					mi.position = Vector3.ZERO
 			if mi.mesh != null:
 				for s in range(mi.mesh.get_surface_count()):
 					var m := mi.mesh.surface_get_material(s)
 					if m is StandardMaterial3D:
 						var dup := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
-						dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-						dup.roughness = maxf(dup.roughness, 0.78)
+						dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+						dup.roughness = maxf(dup.roughness, 0.72)
 						mi.set_surface_override_material(s, dup)
 		for child in cur.get_children():
 			stack.append(child)
@@ -288,8 +367,6 @@ static func spawn_psx_character(char_node_name: String, target_height := 1.74, f
 							p.z = -p.z
 							nrm.x = -nrm.x
 							nrm.z = -nrm.z
-
-						# Smoothly relax outstretched T-pose arms down to natural hanging posture!
 						var ax := absf(p.x)
 						if ax > 0.145 and p.y > target_height * 0.56 and p.y < target_height * 0.90:
 							var side := 1.0 if p.x >= 0.0 else -1.0
@@ -302,7 +379,6 @@ static func spawn_psx_character(char_node_name: String, target_height := 1.74, f
 							var sa := sin(ang)
 							p = piv + Vector3(rel.x * ca - rel.y * sa, rel.x * sa + rel.y * ca, rel.z + 0.035 * w)
 							nrm = Vector3(nrm.x * ca - nrm.y * sa, nrm.x * sa + nrm.y * ca, nrm.z).normalized()
-
 						mdt.set_vertex(vi, p)
 						mdt.set_vertex_normal(vi, nrm)
 
@@ -320,10 +396,9 @@ static func spawn_psx_character(char_node_name: String, target_height := 1.74, f
 		var tex := load_tex(PSX_CHAR_DIR + char_node_name + ".jpg")
 		if tex != null:
 			mat.albedo_texture = tex
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		mat.roughness = 0.88
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		mat.roughness = 0.85
 		mat.metallic = 0.0
-		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 		mi.material_override = mat
 		root.add_child(mi)
 	return root
@@ -366,7 +441,6 @@ static func create_volumetric_beam(length := 6.5, radius := 1.45, color := Color
 
 	var mi := MeshInstance3D.new()
 	mi.mesh = cone
-	# Rotate cylinder so tip sits at origin and cone extends along +Z
 	mi.rotation_degrees.x = -90.0
 	mi.position.z = length * 0.5
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

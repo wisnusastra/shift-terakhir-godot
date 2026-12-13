@@ -5,6 +5,7 @@ var world_env: WorldEnvironment
 var ceiling_lights: Array[OmniLight3D] = []
 var ceiling_mats: Array[StandardMaterial3D] = []
 var backroom_light: OmniLight3D
+var office_lamp_light: OmniLight3D
 var fridge_light: OmniLight3D
 var emergency_light: OmniLight3D
 var street_light: OmniLight3D
@@ -15,7 +16,7 @@ var lightning_light: DirectionalLight3D
 var police_blue: OmniLight3D
 var police_red: OmniLight3D
 var current_weather := "clear_night"
-var time_of_day := "night"  # "evening" (18:45 handover) or "night"
+var time_of_day := "night"
 
 # Smooth spring-animated doors
 var front_door_pivot: Node3D
@@ -25,7 +26,7 @@ var _front_target_deg := 0.0
 var _backroom_target_deg := 0.0
 var _rear_target_deg := 0.0
 
-# Key gameplay, daily-life & investigation props (ALL consistent PSX 3D assets!)
+# Gameplay, daily-life & investigation props
 var logbook_node: Node3D
 var office_report_node: Node3D
 var cigarette_clue_node: Node3D
@@ -44,10 +45,9 @@ var police_car_node: Node3D
 var rear_bucket_body: RigidBody3D
 var front_lock_mesh: MeshInstance3D
 
-# Living midnight street traffic cars (headlights sweep across storefront!)
+# Living midnight highway traffic (cohesive GGBot sedans & taxi with headlights!)
 var _traffic_cars: Array[Dictionary] = []
 
-# Live 4-channel CCTV SubViewports
 var cctv_viewports: Array[SubViewport] = []
 var cctv_textures: Array[ViewportTexture] = []
 var hiding_spots: Array[Dictionary] = []
@@ -73,22 +73,22 @@ func _build_environment() -> void:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
 	env.sky = AssetFactory.make_psx_night_sky()
-	env.background_energy_multiplier = 0.72
+	env.background_energy_multiplier = 0.55
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.11, 0.14, 0.19)
-	env.ambient_light_energy = 0.36
+	env.ambient_light_color = Color(0.09, 0.12, 0.17)
+	env.ambient_light_energy = 0.28
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.12
+	env.tonemap_exposure = 1.08
 	env.glow_enabled = true
-	env.glow_intensity = 0.56
-	env.glow_strength = 0.86
-	env.glow_bloom = 0.16
+	env.glow_intensity = 0.52
+	env.glow_strength = 0.82
+	env.glow_bloom = 0.14
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
-	env.fog_light_color = Color(0.030, 0.042, 0.062)
-	env.fog_density = 0.016
-	env.fog_sky_affect = 0.25
+	env.fog_light_color = Color(0.025, 0.036, 0.052)
+	env.fog_density = 0.015
+	env.fog_sky_affect = 0.30
 	world_env.environment = env
 	add_child(world_env)
 
@@ -99,39 +99,37 @@ func set_time_of_day(tod: String) -> void:
 		world_env.environment.sky = AssetFactory.make_psx_day_sky(0.45)
 		world_env.environment.background_energy_multiplier = 0.45
 		world_env.environment.ambient_light_color = Color(0.36, 0.26, 0.22)
-		world_env.environment.ambient_light_energy = 0.48
+		world_env.environment.ambient_light_energy = 0.44
 		world_env.environment.fog_light_color = Color(0.28, 0.20, 0.18)
 		world_env.environment.fog_density = 0.012
 		moon_light.light_color = Color(1.0, 0.68, 0.42)
 		moon_light.light_energy = 0.72
 	else:
 		world_env.environment.sky = AssetFactory.make_psx_night_sky()
-		world_env.environment.ambient_light_color = Color(0.11, 0.14, 0.19)
-		world_env.environment.ambient_light_energy = 0.36
+		world_env.environment.ambient_light_color = Color(0.09, 0.12, 0.17)
+		world_env.environment.ambient_light_energy = 0.28
 		moon_light.light_color = Color(0.62, 0.72, 0.88)
 		set_weather(current_weather)
 
 
 func _build_architecture() -> void:
-	var floor_mat := AssetFactory.make_pbr_material("floor_tile", Vector3(7.0, 8.5, 1.0), 0.45, 0.08)
+	var floor_mat := AssetFactory.make_pbr_material("floor_tile", Vector3(7.0, 8.5, 1.0), 0.42, 0.08)
 	var ceil_mat := AssetFactory.make_pbr_material("ceiling_grid", Vector3(5.0, 6.0, 1.0), 0.94, 0.02)
 	var wall_mat := AssetFactory.make_pbr_material("wall_minimarket", Vector3(3.5, 1.0, 1.0), 0.88, 0.02)
 	var back_mat := AssetFactory.make_pbr_material("backroom_wall", Vector3(2.5, 1.0, 1.0), 0.92, 0.02)
-	var frame_mat := AssetFactory.make_solid_material(Color(0.14, 0.16, 0.18), 0.55, 0.45)
+	var frame_mat := AssetFactory.make_solid_material(Color(0.14, 0.16, 0.18), 0.52, 0.45)
 
 	glass_mat = ShaderMaterial.new()
 	glass_mat.shader = load("res://shaders/rain_glass.gdshader")
 	glass_mat.set_shader_parameter("rain_amount", 0.0)
 
-	# Main floor (X in [-5..5], Z in [-6..6]) & Ceiling
+	# Main floor & ceiling
 	AssetFactory.make_box_collider(self, Vector3(10.4, 0.2, 12.4), Vector3(0, -0.1, 0), floor_mat, true, false)
 	AssetFactory.make_box_collider(self, Vector3(10.4, 0.15, 12.4), Vector3(0, 3.18, 0), ceil_mat, true, false)
 
-	# Left & Right walls
+	# Walls
 	AssetFactory.make_box_collider(self, Vector3(0.22, 3.2, 12.2), Vector3(-5.0, 1.6, 0.0), wall_mat)
 	AssetFactory.make_box_collider(self, Vector3(0.22, 3.2, 12.2), Vector3(5.0, 1.6, 0.0), wall_mat)
-
-	# Back wall (Z = +6) with rear broken door gap at X in [2.2..3.4]
 	AssetFactory.make_box_collider(self, Vector3(7.3, 3.2, 0.22), Vector3(-1.45, 1.6, 6.0), back_mat)
 	AssetFactory.make_box_collider(self, Vector3(1.7, 3.2, 0.22), Vector3(4.25, 1.6, 6.0), back_mat)
 	AssetFactory.make_box_collider(self, Vector3(1.4, 0.9, 0.22), Vector3(2.8, 2.75, 6.0), back_mat)
@@ -141,12 +139,20 @@ func _build_architecture() -> void:
 	AssetFactory.make_box_collider(self, Vector3(4.4, 3.2, 0.18), Vector3(2.85, 1.6, 2.2), wall_mat)
 	AssetFactory.make_box_collider(self, Vector3(1.5, 0.9, 0.18), Vector3(0.0, 2.75, 2.2), wall_mat)
 
-	# Front storefront glass wall at Z = -6.0
+	# Front glass storefront at Z = -6.0 + vertical mullions for realistic commercial glass!
 	AssetFactory.make_box_collider(self, Vector3(4.25, 0.65, 0.16), Vector3(-2.875, 0.325, -6.0), frame_mat)
 	AssetFactory.make_box_collider(self, Vector3(4.25, 0.65, 0.16), Vector3(2.875, 0.325, -6.0), frame_mat)
 	AssetFactory.make_box_collider(self, Vector3(4.25, 2.15, 0.06), Vector3(-2.875, 1.72, -6.0), glass_mat, true, false)
 	AssetFactory.make_box_collider(self, Vector3(4.25, 2.15, 0.06), Vector3(2.875, 1.72, -6.0), glass_mat, true, false)
 	AssetFactory.make_box_collider(self, Vector3(10.2, 0.42, 0.22), Vector3(0.0, 2.98, -6.0), frame_mat)
+	for mx in [-4.95, -2.85, -0.75, 0.75, 2.85, 4.95]:
+		AssetFactory.make_box_collider(self, Vector3(0.10, 3.15, 0.16), Vector3(mx, 1.58, -6.0), frame_mat, false, false)
+
+	# Architectural Trim & Thick Doorframes!
+	AssetFactory.add_room_trim(self, -5.0, 5.0, -6.0, 2.2, 3.10, Color(0.14, 0.16, 0.18))
+	AssetFactory.add_room_trim(self, -5.0, 5.0, 2.2, 6.0, 3.10, Color(0.16, 0.16, 0.17))
+	AssetFactory.add_door_frame(self, Vector3(0.0, 0.0, 2.2), 1.38, 2.30, false, Color(0.16, 0.17, 0.19))
+	AssetFactory.add_door_frame(self, Vector3(2.8, 0.0, 6.0), 1.22, 2.28, false, Color(0.14, 0.15, 0.17))
 
 	# Smooth-pivoting Doors
 	front_door_pivot = _make_door(Vector3(-0.72, 0.0, -6.0), 1.42, 2.35, glass_mat, frame_mat, true)
@@ -199,14 +205,22 @@ func _build_interior_props() -> void:
 	var shelf_mat := AssetFactory.make_pbr_material("shelf_products", Vector3(2.2, 1.0, 1.0), 0.52, 0.06)
 	var fridge_mat := AssetFactory.make_pbr_material("fridge_drinks", Vector3(2.0, 1.0, 1.0), 0.20, 0.12, Color(0.65, 0.85, 0.96), 0.18)
 	var cardboard_mat := AssetFactory.make_pbr_material("cardboard_box", Vector3.ONE, 0.90)
-	var locker_mat := AssetFactory.make_pbr_material("locker_metal", Vector3.ONE, 0.55, 0.40)
+
+	# Entrance Doormat & Wall Clock
+	var mat_in := AssetFactory.spawn_f2f("interior/retro_mat.glb", 1.15)
+	mat_in.position = Vector3(0.0, 0.006, -5.38)
+	add_child(mat_in)
+
+	var clock := AssetFactory.spawn_f2f("interior/retro_clock.glb", 1.0)
+	clock.position = Vector3(-4.90, 2.25, -2.1)
+	clock.rotation_degrees.y = 0.0
+	add_child(clock)
 
 	# Cashier Counter
 	AssetFactory.make_box_collider(self, Vector3(0.75, 1.02, 2.9), Vector3(-2.55, 0.51, -2.4), counter_mat)
 	AssetFactory.make_box_collider(self, Vector3(1.85, 1.02, 0.65), Vector3(-3.85, 0.51, -1.25), counter_mat)
 	AssetFactory.add_contact_shadow(self, 1.2, 3.2, Vector3(-2.55, 0.0, -2.4))
 
-	# POS Register, Detailed 3D Open Logbook, Microwave & Live CCTV Monitor!
 	var cash_mat := AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Cash_register.png", Vector3.ONE, 0.45, 0.2)
 	AssetFactory.make_box_collider(self, Vector3(0.42, 0.34, 0.36), Vector3(-2.52, 1.19, -2.15), cash_mat, false)
 
@@ -229,7 +243,6 @@ func _build_interior_props() -> void:
 	cctv_glow.material_override = AssetFactory.make_solid_material(Color(0.28, 0.62, 0.38), 0.2, 0.1, 0.95)
 	cctv_monitor_node.add_child(cctv_glow)
 
-	# Fire extinguisher & Backroom Icebox (real PSX GLBs)
 	var ext_prop := AssetFactory.spawn_psx_prop("fire_extinguisher.glb", 1.0)
 	ext_prop.position = Vector3(1.12, 0.0, 1.92)
 	ext_prop.rotation_degrees.y = -35.0
@@ -242,7 +255,6 @@ func _build_interior_props() -> void:
 	add_child(icebox_prop)
 	AssetFactory.add_contact_shadow(self, 0.72, 0.55, Vector3(3.85, 0.0, 3.25))
 
-	# Scan items on counter
 	counter_item_1 = AssetFactory.make_box_collider(self, Vector3(0.11, 0.22, 0.11), Vector3(-2.35, 1.13, -2.55), AssetFactory.make_solid_material(Color(0.22, 0.52, 0.78), 0.25), false)
 	counter_item_2 = AssetFactory.make_box_collider(self, Vector3(0.14, 0.16, 0.14), Vector3(-2.35, 1.10, -2.75), AssetFactory.make_solid_material(Color(0.84, 0.24, 0.22), 0.55), false)
 	counter_item_1.visible = false
@@ -277,21 +289,42 @@ func _build_interior_props() -> void:
 	cctv_sign.rotation_degrees.y = 180.0
 	add_child(cctv_sign)
 
-	# Indoor Trash Bag (real PSX trash bag prop!)
-	trash_bag_indoor = AssetFactory.spawn_psx_prop("trash_bag.glb", 0.92)
-	trash_bag_indoor.position = Vector3(-4.25, 0.44, 0.95)
+	# Indoor Trash Bag
+	trash_bag_indoor = AssetFactory.spawn_f2f("city/city_trashbag.glb", 0.95)
+	trash_bag_indoor.position = Vector3(-4.25, 0.0, 0.95)
 	add_child(trash_bag_indoor)
 	AssetFactory.add_contact_shadow(self, 0.65, 0.65, Vector3(-4.25, 0.0, 0.95))
 
-	# Backroom Locker & Office Desk + Detailed 3D Folder, Brass Key (prop_key.glb) & Coffee Mug!
-	AssetFactory.make_box_collider(self, Vector3(0.78, 2.05, 0.68), Vector3(-4.35, 1.025, 4.75), locker_mat)
-	AssetFactory.add_contact_shadow(self, 1.05, 0.95, Vector3(-4.35, 0.0, 4.75))
+	# Backroom REAL Employee Metal Locker (retro_locker) + Cluttered Office Desk!
+	var locker_prop := AssetFactory.spawn_f2f("interior/retro_locker.glb", 1.0)
+	locker_prop.position = Vector3(-4.35, 0.0, 4.75)
+	locker_prop.rotation_degrees.y = 90.0
+	add_child(locker_prop)
+	AssetFactory.make_box_collider(self, Vector3(0.78, 2.05, 0.72), Vector3(-4.35, 1.025, 4.75), null, true, false)
 
-	AssetFactory.make_box_collider(self, Vector3(1.45, 0.84, 0.78), Vector3(-2.45, 0.42, 5.25), counter_mat)
-	AssetFactory.add_contact_shadow(self, 1.75, 1.05, Vector3(-2.45, 0.0, 5.25))
+	AssetFactory.make_box_collider(self, Vector3(1.55, 0.84, 0.78), Vector3(-2.45, 0.42, 5.25), counter_mat)
+	AssetFactory.add_contact_shadow(self, 1.85, 1.05, Vector3(-2.45, 0.0, 5.25))
+
+	var office_chair := AssetFactory.spawn_f2f("interior/od_chair.glb", 1.0)
+	office_chair.position = Vector3(-2.42, 0.0, 4.55)
+	office_chair.rotation_degrees.y = 12.0
+	add_child(office_chair)
+
+	var office_lamp := AssetFactory.spawn_f2f("interior/od_banker_lamp.glb", 1.0)
+	office_lamp.position = Vector3(-3.0, 0.84, 5.32)
+	office_lamp.rotation_degrees.y = -35.0
+	add_child(office_lamp)
+
+	var office_books := AssetFactory.spawn_f2f("interior/od_books.glb", 1.0)
+	office_books.position = Vector3(-2.95, 0.84, 4.98)
+	add_child(office_books)
+
+	var office_bin := AssetFactory.spawn_f2f("interior/od_wastebasket.glb", 1.0)
+	office_bin.position = Vector3(-1.45, 0.0, 5.35)
+	add_child(office_bin)
 
 	office_report_node = AssetFactory.spawn_psx_detail("prop_envelope.glb", 1.25)
-	office_report_node.position = Vector3(-2.68, 0.845, 5.22)
+	office_report_node.position = Vector3(-2.62, 0.845, 5.22)
 	office_report_node.rotation_degrees.y = 14.0
 	add_child(office_report_node)
 
@@ -307,6 +340,7 @@ func _build_interior_props() -> void:
 	# Restock cardboard boxes
 	restock_box_backroom = AssetFactory.make_box_collider(self, Vector3(0.48, 0.38, 0.42), Vector3(0.25, 0.19, 4.65), cardboard_mat)
 	AssetFactory.make_box_collider(self, Vector3(0.48, 0.38, 0.42), Vector3(-0.32, 0.19, 4.85), cardboard_mat)
+	AssetFactory.make_box_collider(self, Vector3(0.46, 0.36, 0.40), Vector3(-0.32, 0.56, 4.85), cardboard_mat, false)
 	restock_box_fridge = AssetFactory.make_box_collider(self, Vector3(0.48, 0.38, 0.42), Vector3(2.95, 0.19, 0.85), cardboard_mat, false)
 	restock_box_fridge.visible = false
 
@@ -319,7 +353,7 @@ func _build_interior_props() -> void:
 	breaker.position = Vector3(4.84, 1.65, 4.4)
 	add_child(breaker)
 
-	# REAL RigidBody3D PHYSICAL PAINT BUCKET propping the broken rear door!
+	# REAL RigidBody3D Physical Paint Bucket propping rear door!
 	rear_bucket_body = RigidBody3D.new()
 	rear_bucket_body.mass = 2.4
 	rear_bucket_body.linear_damp = 0.6
@@ -351,15 +385,25 @@ func reset_rear_bucket() -> void:
 
 
 func _build_real_world_exterior() -> void:
-	var asphalt_mat := AssetFactory.make_pbr_material("wet_asphalt", Vector3(14.0, 12.0, 1.0), 0.32, 0.10)
-	# Vast exterior terrain & road shoulder (100m x 85m so world NEVER looks like a floating box!)
-	AssetFactory.make_box_collider(self, Vector3(105.0, 0.2, 85.0), Vector3(0.0, -0.14, -28.0), asphalt_mat, true, false)
-	AssetFactory.make_box_collider(self, Vector3(36.0, 0.2, 24.0), Vector3(0.0, -0.14, 18.0), asphalt_mat, true, false)
+	var asphalt_mat := AssetFactory.make_pbr_material("wet_asphalt", Vector3(16.0, 14.0, 1.0), 0.32, 0.10)
+	var fence_mat := AssetFactory.make_f2f_material("corrugated_metal.png", Vector3(4.0, 1.0, 1.0), 0.72, 0.35)
+	var brick_mat := AssetFactory.make_f2f_material("brick_red.png", Vector3(6.0, 1.2, 1.0), 0.90)
 
-	# Player outdoor walkable parking lot boundary
+	AssetFactory.make_box_collider(self, Vector3(115.0, 0.2, 95.0), Vector3(0.0, -0.14, -28.0), asphalt_mat, true, false)
+	AssetFactory.make_box_collider(self, Vector3(40.0, 0.2, 26.0), Vector3(0.0, -0.14, 18.0), asphalt_mat, true, false)
+
+	# Clean paved concrete/asphalt convenience-store parking pad + painted parking stall stripes
+	var lot_mat := AssetFactory.make_f2f_material("concrete.png", Vector3(8.5, 4.0, 1.0), 0.78)
+	lot_mat.albedo_color = Color(0.42, 0.44, 0.48)
+	AssetFactory.make_box_collider(self, Vector3(17.6, 0.04, 8.6), Vector3(0.0, -0.02, -9.8), lot_mat, false)
+	var stripe_mat := AssetFactory.make_solid_material(Color(0.84, 0.82, 0.74), 0.85)
+	for px_line in [-4.5, -1.5, 1.5, 4.5]:
+		AssetFactory.make_box_collider(self, Vector3(0.11, 0.012, 3.2), Vector3(px_line, 0.004, -10.5), stripe_mat, false)
+
+	# Perimeter fences tightly enclosing Jaya Mart parking lot sides (eliminates empty open void!)
+	AssetFactory.make_box_collider(self, Vector3(0.20, 2.2, 10.2), Vector3(-8.8, 1.1, -9.2), brick_mat)
+	AssetFactory.make_box_collider(self, Vector3(0.20, 2.2, 10.2), Vector3(8.8, 1.1, -9.2), fence_mat)
 	AssetFactory.make_box_collider(self, Vector3(18.0, 4.0, 0.4), Vector3(0.0, 2.0, -14.2), null, true, false)
-	AssetFactory.make_box_collider(self, Vector3(0.4, 4.0, 10.0), Vector3(-8.5, 2.0, -10.5), null, true, false)
-	AssetFactory.make_box_collider(self, Vector3(0.4, 4.0, 10.0), Vector3(8.5, 2.0, -10.5), null, true, false)
 
 	# Storefront Canopy & Glowing Neon "JAYA MART 24 JAM" Sign
 	var canopy_mat := AssetFactory.make_solid_material(Color(0.09, 0.11, 0.14), 0.72)
@@ -374,98 +418,114 @@ func _build_real_world_exterior() -> void:
 	add_child(sign_mesh)
 	AssetFactory.make_box_collider(self, Vector3(6.8, 1.25, 0.22), Vector3(0.0, 3.72, -8.58), canopy_mat, false)
 
-	# 80-METER MODULAR PSX HIGHWAY right in front of Jaya Mart (Z = -19.5) + Guardrails + Signs!
+	# RAISED CONCRETE SIDEWALKS (city_sidewalk) + 80m HIGHWAY (road_straight) + STREET PROPS!
+	for sx in [-36.0, -28.0, -20.0, -12.0, -4.0, 4.0, 12.0, 20.0, 28.0, 36.0]:
+		var sw_near := AssetFactory.spawn_f2f("city/city_sidewalk.glb", 1.0)
+		sw_near.position = Vector3(sx, 0.06, -14.2)
+		add_child(sw_near)
+		var sw_far := AssetFactory.spawn_f2f("city/city_sidewalk.glb", 1.0)
+		sw_far.position = Vector3(sx, 0.06, -24.8)
+		add_child(sw_far)
 	for rx in [-35.0, -25.0, -15.0, -5.0, 5.0, 15.0, 25.0, 35.0]:
 		var road := AssetFactory.spawn_psx_world("road_straight.glb", 1.0)
 		road.position = Vector3(rx, -0.02, -19.5)
 		road.rotation_degrees.y = 90.0
 		add_child(road)
-	for gx in [-26.0, -22.0, -18.0, -14.0, 14.0, 18.0, 22.0, 26.0]:
-		var gr := AssetFactory.spawn_psx_world("guardrail.glb", 1.0)
-		gr.position = Vector3(gx, 0.0, -14.6)
-		add_child(gr)
-	for sx in [-12.0, 12.0]:
-		var rsign := AssetFactory.spawn_psx_world("road_sign_2.glb", 1.0)
-		rsign.position = Vector3(sx, 0.0, -14.8)
-		add_child(rsign)
 
-	# REAL NEIGHBORHOOD BUILDINGS (PSX Houses / Ruko across the highway & along side streets!)
+	# CONCRETE UTILITY POLES + TRANSFORMERS + REAL SAGGING OVERHEAD POWER CABLES!
+	var pole_xs := [-30.0, -16.0, -2.0, 12.0, 26.0]
+	for px in pole_xs:
+		var pole := AssetFactory.spawn_f2f("city/pole_concrete.glb", 0.95)
+		pole.position = Vector3(px, 0.0, -14.4)
+		add_child(pole)
+		if px == -16.0 or px == 12.0:
+			var tf := AssetFactory.spawn_f2f("city/pole_transformer.glb", 0.95)
+			tf.position = Vector3(px, 6.5, -13.9)
+			add_child(tf)
+	for i in range(pole_xs.size() - 1):
+		for wy in [8.4, 9.0, 9.5]:
+			AssetFactory.add_power_wire(self, Vector3(pole_xs[i], wy, -14.4), Vector3(pole_xs[i + 1], wy, -14.4), 0.58)
+
+	# COBRA-HEAD STREETLIGHTS, STOP SIGN & FIRE HYDRANT along the curb!
+	for slx in [-11.5, 9.5]:
+		var cobra := AssetFactory.spawn_f2f("city/city_streetlight.glb", 0.85)
+		cobra.position = Vector3(slx, 0.0, -14.1)
+		cobra.rotation_degrees.y = 180.0
+		add_child(cobra)
+	var stop_s := AssetFactory.spawn_f2f("city/city_stopsign.glb", 0.9)
+	stop_s.position = Vector3(7.6, 0.0, -13.6)
+	stop_s.rotation_degrees.y = -20.0
+	add_child(stop_s)
+	var hyd := AssetFactory.spawn_f2f("city/city_hydrant.glb", 0.9)
+	hyd.position = Vector3(-7.4, 0.0, -13.5)
+	add_child(hyd)
+
+	# DENSE ENCLOSED ACROSS-THE-STREET SKYLINE (Commercial Restaurant + Tightly Spaced Siding Houses!)
+	var rest := AssetFactory.spawn_f2f("city/city_restaurant.glb", 1.0)
+	rest.position = Vector3(-1.5, 0.0, -31.8)
+	rest.rotation_degrees.y = 90.0
+	add_child(rest)
+
 	for hcfg in [
-		[Vector3(-22.0, 0.0, -32.0), 0.0],
-		[Vector3(-9.5, 0.0, -33.5), 180.0],
-		[Vector3(4.5, 0.0, -32.5), 0.0],
-		[Vector3(18.5, 0.0, -33.0), 180.0],
-		[Vector3(-19.5, 0.0, -2.5), 90.0],
-		[Vector3(19.5, 0.0, -1.5), -90.0],
+		[Vector3(-25.5, 0.0, -31.5), 0.0],
+		[Vector3(-16.5, 0.0, -31.5), 180.0],
+		[Vector3(13.5, 0.0, -31.5), 0.0],
+		[Vector3(23.0, 0.0, -31.5), 180.0],
+		[Vector3(-15.5, 0.0, -2.5), 90.0],
+		[Vector3(15.5, 0.0, -2.0), -90.0],
 	]:
-		var house := AssetFactory.spawn_psx_world("psx_house_a.glb", 1.0)
+		var house := AssetFactory.spawn_f2f("city/city_siding_house.glb", 1.0)
 		house.position = hcfg[0]
 		house.rotation_degrees.y = float(hcfg[1])
 		add_child(house)
-		# Subtle warm residential porch glow across the road
-		var hl := OmniLight3D.new()
-		hl.position = (hcfg[0] as Vector3) + Vector3(0.0, 2.2, 4.4)
-		hl.light_color = Color(1.0, 0.78, 0.48)
-		hl.light_energy = 0.65
-		hl.omni_range = 9.0
-		add_child(hl)
 
-	# Distant Giant Utility Power Towers silhouetted against the PSX night sky!
-	for tw_pos in [Vector3(-28.0, 0.0, -54.0), Vector3(24.0, 0.0, -58.0)]:
+	# Distant Utility Power Towers & Dense Double-Row Forest Closing EVERY Horizon Gap!
+	for tw_pos in [Vector3(-28.0, 0.0, -54.0), Vector3(24.0, 0.0, -56.0)]:
 		var tw := AssetFactory.spawn_psx_world("utility_tower.glb", 0.72)
 		tw.position = tw_pos
 		add_child(tw)
 
-	# Lush Roadside Pine Forest & Bushes framing the horizon (recentered A_LOD2, zero wall clipping!)
-	for tree_cfg in [
-		[Vector3(-13.8, 0.0, -13.5), 0.44, 15.0],
-		[Vector3(-13.2, 0.0, -3.5), 0.40, 120.0],
-		[Vector3(13.6, 0.0, -12.8), 0.46, -45.0],
-		[Vector3(14.0, 0.0, -2.5), 0.42, 80.0],
-		[Vector3(-30.0, 0.0, -27.0), 0.54, 40.0],
-		[Vector3(-15.5, 0.0, -28.0), 0.48, 95.0],
-		[Vector3(11.5, 0.0, -28.5), 0.50, -30.0],
-		[Vector3(28.5, 0.0, -27.5), 0.56, 160.0],
-		[Vector3(-8.5, 0.0, 13.5), 0.44, 200.0],
-		[Vector3(8.5, 0.0, 13.5), 0.46, -110.0],
+	for tx in [-34.0, -28.0, -22.0, -15.0, -8.0, 0.0, 8.0, 15.0, 22.0, 29.0, 35.0]:
+		var t_back := AssetFactory.spawn_psx_prop("tree_pine.glb", 0.54, "A_LOD2")
+		t_back.position = Vector3(tx, 0.0, -42.5)
+		t_back.rotation_degrees.y = tx * 13.0
+		add_child(t_back)
+	for side_t in [
+		[Vector3(-12.5, 0.0, -11.5), 0.44],
+		[Vector3(12.2, 0.0, -11.5), 0.45],
+		[Vector3(-11.0, 0.0, 8.5), 0.46],
+		[Vector3(11.0, 0.0, 8.5), 0.46],
+		[Vector3(0.0, 0.0, 15.5), 0.50],
 	]:
-		var tree := AssetFactory.spawn_psx_prop("tree_pine.glb", float(tree_cfg[1]), "A_LOD2")
-		tree.position = tree_cfg[0]
-		tree.rotation_degrees.y = float(tree_cfg[2])
-		add_child(tree)
+		var tr := AssetFactory.spawn_psx_prop("tree_pine.glb", float(side_t[1]), "A_LOD2")
+		tr.position = side_t[0]
+		add_child(tr)
 
-	for bpos in [Vector3(-9.2, 0.0, -12.8), Vector3(9.4, 0.0, -12.6), Vector3(-11.2, 0.0, -8.5)]:
-		var bush := AssetFactory.spawn_psx_world("bush_a.glb", 0.9)
-		bush.position = bpos
-		add_child(bush)
-
-	# Outdoor Storefront PSX Props: Canopy Lamps, Shopping Cart, Trash Can, Dumpster, Detailed Cigarette Clue!
+	# Outdoor Storefront Clutter: Canopy Lamps, Shopping Cart, REAL Commercial Metal Dumpster, Cigarette!
 	for lx in [-2.6, 2.6]:
 		var lamp := AssetFactory.spawn_psx_prop("lamp_street.glb", 0.9)
 		lamp.position = Vector3(lx, 2.94, -7.45)
 		add_child(lamp)
 
 	var cart := AssetFactory.spawn_psx_world("psx_shopping_cart.glb", 1.0)
-	cart.position = Vector3(4.1, 0.0, -7.1)
-	cart.rotation_degrees.y = -24.0
+	cart.position = Vector3(5.65, 0.0, -7.8)
+	cart.rotation_degrees.y = -32.0
 	add_child(cart)
 
 	var front_trash := AssetFactory.spawn_psx_prop("trash_can.glb", 1.15)
 	front_trash.position = Vector3(-4.55, 0.0, -6.75)
 	add_child(front_trash)
-	AssetFactory.add_contact_shadow(self, 0.72, 0.72, Vector3(-4.55, 0.0, -6.75))
 
-	dumpster_node = AssetFactory.make_box_collider(self, Vector3(1.25, 1.05, 0.88), Vector3(-6.2, 0.525, -8.4), AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Trash_01.jpg", Vector3.ONE, 0.78))
-	AssetFactory.add_contact_shadow(self, 1.5, 1.1, Vector3(-6.2, 0.0, -8.4))
-	var psx_tbag := AssetFactory.spawn_psx_prop("trash_bag.glb", 1.05)
-	psx_tbag.position = Vector3(-5.35, 0.49, -8.45)
-	add_child(psx_tbag)
-	var psx_tbox := AssetFactory.spawn_psx_prop("trash_box.glb", 0.95)
-	psx_tbox.position = Vector3(3.95, 0.0, 7.65)
-	psx_tbox.rotation_degrees.y = 22.0
-	add_child(psx_tbox)
+	dumpster_node = AssetFactory.spawn_f2f("city/city_dumpster.glb", 0.78)
+	dumpster_node.position = Vector3(-6.4, 0.0, -8.5)
+	dumpster_node.rotation_degrees.y = 90.0
+	add_child(dumpster_node)
+	AssetFactory.make_box_collider(self, Vector3(1.1, 1.5, 1.65), Vector3(-6.4, 0.75, -8.5), null, true, false)
 
-	# Detailed 3D Lit Cigarette Butt Clue (prop_cigarette.glb) with tiny glowing ember light!
+	var tbag_out := AssetFactory.spawn_f2f("city/city_trashbag.glb", 1.1)
+	tbag_out.position = Vector3(-5.6, 0.0, -8.9)
+	add_child(tbag_out)
+
 	cigarette_clue_node = AssetFactory.spawn_psx_detail("prop_cigarette.glb", 1.35)
 	cigarette_clue_node.position = Vector3(-5.1, 0.015, -7.2)
 	cigarette_clue_node.rotation_degrees.y = 38.0
@@ -481,10 +541,10 @@ func _build_real_world_exterior() -> void:
 	moon_light = DirectionalLight3D.new()
 	moon_light.rotation_degrees = Vector3(-34.0, -18.0, 0.0)
 	moon_light.light_color = Color(0.62, 0.72, 0.88)
-	moon_light.light_energy = 0.24
+	moon_light.light_energy = 0.22
 	add_child(moon_light)
 
-	# CONSISTENT PSX VEHICLES: Intruder's PSX Scooter + Police PSX Patrol Car!
+	# 100% COHESIVE GGBOT VEHICLES + PSX SCOOTER!
 	scooter_node = AssetFactory.spawn_psx_world("psx_scooter.glb", 1.0)
 	scooter_node.position = Vector3(3.2, 0.0, -9.8)
 	scooter_node.rotation_degrees.y = -32.0
@@ -492,20 +552,26 @@ func _build_real_world_exterior() -> void:
 	AssetFactory.add_contact_shadow(scooter_node, 1.2, 1.8)
 	add_child(scooter_node)
 
-	police_car_node = AssetFactory.spawn_psx_world("psx_car_police.glb", 1.0)
-	police_car_node.position = Vector3(-1.4, 0.0, -13.2)
-	police_car_node.rotation_degrees.y = 14.0
+	police_car_node = AssetFactory.spawn_f2f("vehicles/ggbot_police.glb", 1.0)
+	police_car_node.position = Vector3(-1.8, 0.0, -10.6)
+	police_car_node.rotation_degrees.y = 12.0
 	police_car_node.visible = false
 	AssetFactory.add_contact_shadow(police_car_node, 4.5, 2.0)
 	add_child(police_car_node)
 
-	# LIVING HIGHWAY TRAFFIC: 2 PSX civilian sedans with sweeping headlights!
+	# Parked black sedan across the street at the restaurant for lived-in street depth!
+	var parked_car := AssetFactory.spawn_f2f("vehicles/ggbot_sedan_black.glb", 1.0)
+	parked_car.position = Vector3(-8.5, 0.0, -25.4)
+	parked_car.rotation_degrees.y = 2.0
+	add_child(parked_car)
+
+	# LIVING HIGHWAY TRAFFIC (GGBot Blue Sedan & Taxi with sweeping headlights!)
 	_traffic_cars.clear()
 	for tc in [
-		{"z": -17.4, "dir": 1.0, "speed": 11.5, "x": -38.0, "wait": 6.0},
-		{"z": -21.6, "dir": -1.0, "speed": 13.0, "x": 38.0, "wait": 16.0},
+		{"model": "vehicles/ggbot_sedan_blue.glb", "z": -17.4, "dir": 1.0, "speed": 11.5, "x": -38.0, "wait": 5.0},
+		{"model": "vehicles/ggbot_taxi.glb", "z": -21.6, "dir": -1.0, "speed": 13.0, "x": 38.0, "wait": 14.0},
 	]:
-		var car := AssetFactory.spawn_psx_world("psx_car_civilian.glb", 1.0)
+		var car := AssetFactory.spawn_f2f(tc["model"], 1.0)
 		car.position = Vector3(tc["x"], 0.0, tc["z"])
 		car.rotation_degrees.y = 0.0 if tc["dir"] > 0.0 else 180.0
 		var hl := SpotLight3D.new()
@@ -576,7 +642,7 @@ func _build_lighting() -> void:
 		var l := OmniLight3D.new()
 		l.position = p
 		l.light_color = Color(0.84, 0.96, 0.90)
-		l.light_energy = 1.65
+		l.light_energy = 1.60
 		l.omni_range = 8.2
 		l.shadow_enabled = (p == light_positions[0] or p == light_positions[1])
 		add_child(l)
@@ -585,9 +651,16 @@ func _build_lighting() -> void:
 	backroom_light = OmniLight3D.new()
 	backroom_light.position = Vector3(0.0, 2.82, 4.1)
 	backroom_light.light_color = Color(0.95, 0.86, 0.68)
-	backroom_light.light_energy = 1.25
+	backroom_light.light_energy = 1.15
 	backroom_light.omni_range = 7.5
 	add_child(backroom_light)
+
+	office_lamp_light = OmniLight3D.new()
+	office_lamp_light.position = Vector3(-2.85, 1.25, 5.2)
+	office_lamp_light.light_color = Color(1.0, 0.82, 0.50)
+	office_lamp_light.light_energy = 0.85
+	office_lamp_light.omni_range = 3.6
+	add_child(office_lamp_light)
 
 	fridge_light = OmniLight3D.new()
 	fridge_light.position = Vector3(3.15, 1.45, 0.92)
@@ -604,20 +677,27 @@ func _build_lighting() -> void:
 	add_child(emergency_light)
 
 	street_light = OmniLight3D.new()
-	street_light.position = Vector3(2.8, 5.2, -10.8)
+	street_light.position = Vector3(2.8, 5.8, -10.8)
 	street_light.light_color = Color(1.0, 0.74, 0.38)
 	street_light.light_energy = 3.2
-	street_light.omni_range = 18.0
+	street_light.omni_range = 19.0
 	add_child(street_light)
 
-	# Distant warm sodium streetlights along highway
-	for slx in [-16.0, 16.0]:
+	for slx in [-11.5, 9.5]:
 		var sl := OmniLight3D.new()
-		sl.position = Vector3(slx, 5.4, -15.2)
+		sl.position = Vector3(slx, 7.2, -16.5)
 		sl.light_color = Color(1.0, 0.72, 0.36)
-		sl.light_energy = 2.4
-		sl.omni_range = 16.0
+		sl.light_energy = 3.4
+		sl.omni_range = 20.0
 		add_child(sl)
+
+	# Warm storefront glow on across-the-street restaurant!
+	var rest_glow := OmniLight3D.new()
+	rest_glow.position = Vector3(-1.5, 2.8, -26.5)
+	rest_glow.light_color = Color(1.0, 0.76, 0.45)
+	rest_glow.light_energy = 2.2
+	rest_glow.omni_range = 14.0
+	add_child(rest_glow)
 
 	lightning_light = DirectionalLight3D.new()
 	lightning_light.rotation_degrees = Vector3(-42.0, 28.0, 0.0)
@@ -626,14 +706,14 @@ func _build_lighting() -> void:
 	add_child(lightning_light)
 
 	police_blue = OmniLight3D.new()
-	police_blue.position = Vector3(-0.9, 1.75, -12.6)
+	police_blue.position = Vector3(-0.9, 1.85, -12.6)
 	police_blue.light_color = Color(0.12, 0.42, 1.0)
 	police_blue.light_energy = 0.0
 	police_blue.omni_range = 24.0
 	add_child(police_blue)
 
 	police_red = OmniLight3D.new()
-	police_red.position = Vector3(-1.9, 1.75, -12.6)
+	police_red.position = Vector3(-1.9, 1.85, -12.6)
 	police_red.light_color = Color(1.0, 0.12, 0.14)
 	police_red.light_energy = 0.0
 	police_red.omni_range = 24.0
@@ -735,18 +815,18 @@ func set_weather(weather: String) -> void:
 				rp.emitting = false
 			glass_mat.set_shader_parameter("rain_amount", 0.0)
 			if time_of_day == "night":
-				moon_light.light_energy = 0.24
-				world_env.environment.background_energy_multiplier = 0.72
-				world_env.environment.fog_light_color = Color(0.030, 0.042, 0.062)
-				world_env.environment.fog_density = 0.016
-				world_env.environment.fog_sky_affect = 0.25
+				moon_light.light_energy = 0.22
+				world_env.environment.background_energy_multiplier = 0.55
+				world_env.environment.fog_light_color = Color(0.025, 0.036, 0.052)
+				world_env.environment.fog_density = 0.015
+				world_env.environment.fog_sky_affect = 0.30
 		"foggy_wind":
 			for rp in rain_emitters:
 				rp.emitting = false
 			glass_mat.set_shader_parameter("rain_amount", 0.0)
 			moon_light.light_energy = 0.14
-			world_env.environment.background_energy_multiplier = 0.45
-			world_env.environment.fog_light_color = Color(0.056, 0.068, 0.076)
+			world_env.environment.background_energy_multiplier = 0.38
+			world_env.environment.fog_light_color = Color(0.048, 0.060, 0.070)
 			world_env.environment.fog_density = 0.042
 			world_env.environment.fog_sky_affect = 0.65
 		"drizzle":
@@ -755,8 +835,8 @@ func set_weather(weather: String) -> void:
 				rp.amount_ratio = 0.30
 			glass_mat.set_shader_parameter("rain_amount", 0.42)
 			moon_light.light_energy = 0.06
-			world_env.environment.background_energy_multiplier = 0.22
-			world_env.environment.fog_light_color = Color(0.036, 0.046, 0.058)
+			world_env.environment.background_energy_multiplier = 0.20
+			world_env.environment.fog_light_color = Color(0.032, 0.042, 0.054)
 			world_env.environment.fog_density = 0.040
 			world_env.environment.fog_sky_affect = 0.85
 		"storm":
@@ -766,21 +846,22 @@ func set_weather(weather: String) -> void:
 			glass_mat.set_shader_parameter("rain_amount", 0.95)
 			moon_light.light_energy = 0.0
 			world_env.environment.background_energy_multiplier = 0.10
-			world_env.environment.fog_light_color = Color(0.024, 0.032, 0.044)
+			world_env.environment.fog_light_color = Color(0.022, 0.028, 0.040)
 			world_env.environment.fog_density = 0.052
 			world_env.environment.fog_sky_affect = 0.95
 
 
 func set_power_on(on: bool) -> void:
 	for i in range(ceiling_lights.size()):
-		ceiling_lights[i].light_energy = 1.65 if on else 0.0
+		ceiling_lights[i].light_energy = 1.60 if on else 0.0
 		ceiling_mats[i].emission_energy_multiplier = 1.9 if on else 0.0
-	backroom_light.light_energy = 1.25 if on else 0.0
+	backroom_light.light_energy = 1.15 if on else 0.0
+	office_lamp_light.light_energy = 0.85 if on else 0.0
 	fridge_light.light_energy = 1.15 if on else 0.28
 	emergency_light.light_energy = 0.25 if on else 1.45
-	world_env.environment.ambient_light_energy = 0.36 if on else 0.06
+	world_env.environment.ambient_light_energy = 0.28 if on else 0.05
 	if not on:
-		world_env.environment.fog_density = 0.072
+		world_env.environment.fog_density = 0.070
 
 
 func update_environment(delta: float, power_on: bool, flicker_active: bool, police_active: bool) -> void:
@@ -788,7 +869,6 @@ func update_environment(delta: float, power_on: bool, flicker_active: bool, poli
 	backroom_door_pivot.rotation_degrees.y = lerpf(backroom_door_pivot.rotation_degrees.y, _backroom_target_deg, minf(1.0, delta * 6.5))
 	rear_door_pivot.rotation_degrees.y = lerpf(rear_door_pivot.rotation_degrees.y, _rear_target_deg, minf(1.0, delta * 5.0))
 
-	# Animate living street traffic along the highway!
 	for tc in _traffic_cars:
 		var car_node: Node3D = tc["node"]
 		if float(tc["wait"]) > 0.0:
@@ -801,14 +881,14 @@ func update_environment(delta: float, power_on: bool, flicker_active: bool, poli
 		car_node.position.x = float(tc["x"])
 		if (dir > 0.0 and float(tc["x"]) > 44.0) or (dir < 0.0 and float(tc["x"]) < -44.0):
 			tc["x"] = -44.0 if dir > 0.0 else 44.0
-			tc["wait"] = randf_range(12.0, 26.0) if time_of_day == "night" else randf_range(4.0, 10.0)
+			tc["wait"] = randf_range(12.0, 24.0) if time_of_day == "night" else randf_range(4.0, 9.0)
 
 	if power_on and flicker_active:
 		_flicker_timer -= delta
 		if _flicker_timer <= 0.0:
 			_flicker_timer = randf_range(0.05, 0.24)
 			var dim := randf() < 0.38
-			ceiling_lights[1].light_energy = 0.25 if dim else 1.65
+			ceiling_lights[1].light_energy = 0.25 if dim else 1.60
 			ceiling_mats[1].emission_energy_multiplier = 0.35 if dim else 1.9
 	elif not power_on:
 		fridge_light.light_energy = 0.24 + sin(Time.get_ticks_msec() * 0.014) * 0.08

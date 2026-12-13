@@ -129,6 +129,12 @@ func _build_architecture() -> void:
 	AssetFactory.make_box_collider(self, Vector3(0.14, 1.1, 2.0), Vector3(-3.0, 0.55, -3.5), dark_wood)
 	AssetFactory.make_box_collider(self, Vector3(0.14, 1.1, 2.0), Vector3(3.0, 0.55, -3.5), dark_wood)
 
+	# Architectural Trim & Thick Doorframes across Room 304!
+	AssetFactory.add_room_trim(self, -3.0, 3.0, -2.5, 2.5, 2.90)
+	AssetFactory.add_door_frame(self, Vector3(1.15, 0.0, 2.5), 1.10, 2.20, false)
+	AssetFactory.add_door_frame(self, Vector3(3.0, 0.0, 1.05), 0.98, 2.15, true)
+	AssetFactory.add_door_frame(self, Vector3(0.0, 0.0, -2.5), 1.08, 2.20, false)
+
 	# Smooth-pivoting Doors
 	room_door_pivot = _make_door(Vector3(0.62, 0.0, 2.5), 1.06, 2.18, door_mat, dark_wood)
 	chain_lock_mesh = MeshInstance3D.new()
@@ -186,12 +192,31 @@ func _build_props() -> void:
 	AssetFactory.make_box_collider(self, Vector3(0.68, 0.15, 0.38), Vector3(-2.32, 0.72, -1.96), pillow_mat, false)
 	AssetFactory.add_contact_shadow(self, 1.45, 2.3, Vector3(-2.32, 0.0, -1.25))
 
-	# Wooden Wardrobe (left-south corner — Spot A Wardrobe) + PSX Bookshelf beside bed
+	# Lived-In Floor Rug, Entrance Mat, Wall Clock & Filled Wooden Bookshelf + Retro TV!
+	var carpet := AssetFactory.spawn_f2f("interior/od_carpet.glb", 1.1)
+	carpet.position = Vector3(-0.1, 0.095, 0.15)
+	add_child(carpet)
+
+	var mat_in := AssetFactory.spawn_f2f("interior/retro_mat.glb", 0.95)
+	mat_in.position = Vector3(1.15, 0.006, 2.05)
+	add_child(mat_in)
+
+	var clock := AssetFactory.spawn_f2f("interior/retro_clock.glb", 0.95)
+	clock.position = Vector3(2.90, 1.98, -1.25)
+	clock.rotation_degrees.y = 180.0
+	add_child(clock)
+
+	# Wooden Wardrobe (left-south corner — Spot A Wardrobe) + Filled Overdue Bookshelf & CRT TV
 	wardrobe_node = AssetFactory.make_box_collider(self, Vector3(0.76, 2.02, 1.15), Vector3(-2.48, 1.01, 1.48), AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.62))
 	AssetFactory.add_contact_shadow(self, 1.05, 1.45, Vector3(-2.48, 0.0, 1.48))
-	var bookcase_mat := AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Bookcase.jpg", Vector3.ONE, 0.78)
-	AssetFactory.make_box_collider(self, Vector3(0.42, 1.38, 0.82), Vector3(-2.68, 0.69, 0.25), bookcase_mat)
-	AssetFactory.add_contact_shadow(self, 0.62, 0.98, Vector3(-2.68, 0.0, 0.25))
+	var shelf_prop := AssetFactory.spawn_f2f("interior/od_bookshelf.glb", 0.95)
+	shelf_prop.position = Vector3(-2.62, 0.0, 0.25)
+	shelf_prop.rotation_degrees.y = 90.0
+	add_child(shelf_prop)
+	var tv := AssetFactory.spawn_f2f("interior/retro_tv.glb", 0.9)
+	tv.position = Vector3(-2.62, 1.10, 0.25)
+	tv.rotation_degrees.y = 90.0
+	add_child(tv)
 
 	# Study Desk + Detailed Realistic Laptop (Word Thesis BAB IV + WhatsApp Web screen, NOT a white box!)
 	AssetFactory.make_box_collider(self, Vector3(0.75, 0.78, 1.45), Vector3(2.45, 0.39, -1.25), wood_mat)
@@ -235,17 +260,32 @@ func _build_props() -> void:
 	)
 	lid_pivot.add_child(screen_quad)
 
-	# Real PSX Props in Kamar 304: Backpack & Trash Can beside study desk
+	# Lived-In Desk Clutter: Study Chair, Glowing Banker Lamp, Leaning Books, Backpack & Wastebasket!
+	var chair := AssetFactory.spawn_f2f("interior/od_chair.glb", 1.0)
+	chair.position = Vector3(1.80, 0.0, -1.12)
+	chair.rotation_degrees.y = 96.0
+	add_child(chair)
+
+	var desk_blamp := AssetFactory.spawn_f2f("interior/od_banker_lamp.glb", 1.0)
+	desk_blamp.position = Vector3(2.48, 0.78, -0.74)
+	desk_blamp.rotation_degrees.y = -55.0
+	add_child(desk_blamp)
+
+	var desk_books := AssetFactory.spawn_f2f("interior/od_books.glb", 1.0)
+	desk_books.position = Vector3(2.58, 0.78, -1.72)
+	desk_books.rotation_degrees.y = 22.0
+	add_child(desk_books)
+
 	var bag_prop := AssetFactory.spawn_psx_prop("backpack.glb", 1.1)
 	bag_prop.position = Vector3(2.22, 0.0, -2.14)
 	bag_prop.rotation_degrees.y = 35.0
 	add_child(bag_prop)
 	AssetFactory.add_contact_shadow(self, 0.50, 0.50, Vector3(2.22, 0.0, -2.14))
 
-	var room_trash := AssetFactory.spawn_psx_prop("trash_can.glb", 0.72)
+	var room_trash := AssetFactory.spawn_f2f("interior/od_wastebasket.glb", 1.0)
 	room_trash.position = Vector3(2.28, 0.0, -0.34)
 	add_child(room_trash)
-	AssetFactory.add_contact_shadow(self, 0.48, 0.48, Vector3(2.28, 0.0, -0.34))
+	AssetFactory.add_contact_shadow(self, 0.45, 0.45, Vector3(2.28, 0.0, -0.34))
 
 	# Food delivery bag, detailed ceramic tea/coffee mug, and detailed Manila Envelope on desk!
 	coffee_mug_node = AssetFactory.spawn_psx_detail("prop_coffee_mug.glb", 1.15)
@@ -294,40 +334,83 @@ func _build_props() -> void:
 	moon_dir.light_energy = 0.28
 	add_child(moon_dir)
 
-	# Courtyard ground & street visible below the 2nd-floor balcony (Y = -3.2m)!
-	var yard_asphalt := AssetFactory.make_pbr_material("wet_asphalt", Vector3(12.0, 10.0, 1.0), 0.72, 0.04)
-	AssetFactory.make_box_collider(self, Vector3(85.0, 0.2, 65.0), Vector3(0.0, -3.3, -24.0), yard_asphalt, false, false)
+	# DENSE ENCLOSED COURTYARD & NEIGHBORHOOD BELOW 2ND-FLOOR BALCONY (Y = -3.2m)!
+	var yard_asphalt := AssetFactory.make_pbr_material("wet_asphalt", Vector3(14.0, 12.0, 1.0), 0.72, 0.04)
+	var brick_wall := AssetFactory.make_f2f_material("brick_red.png", Vector3(8.0, 1.5, 1.0), 0.90)
+	AssetFactory.make_box_collider(self, Vector3(95.0, 0.2, 75.0), Vector3(0.0, -3.3, -24.0), yard_asphalt, false, false)
 
-	# Alley road & neighboring PSX houses across the courtyard!
+	# Kost compound perimeter brick wall with iron gate opening!
+	AssetFactory.make_box_collider(self, Vector3(9.5, 2.2, 0.25), Vector3(-7.2, -2.1, -12.6), brick_wall, false)
+	AssetFactory.make_box_collider(self, Vector3(9.5, 2.2, 0.25), Vector3(7.2, -2.1, -12.6), brick_wall, false)
+
+	# Raised Sidewalks + Alley Road + Concrete Utility Poles + Real Sagging Overhead Power Wires!
+	for sx in [-28.0, -20.0, -12.0, -4.0, 4.0, 12.0, 20.0, 28.0]:
+		var sw1 := AssetFactory.spawn_f2f("city/city_sidewalk.glb", 1.0)
+		sw1.position = Vector3(sx, -3.14, -13.6)
+		add_child(sw1)
+		var sw2 := AssetFactory.spawn_f2f("city/city_sidewalk.glb", 1.0)
+		sw2.position = Vector3(sx, -3.14, -22.2)
+		add_child(sw2)
 	for rx in [-25.0, -15.0, -5.0, 5.0, 15.0, 25.0]:
 		var rd := AssetFactory.spawn_psx_world("road_straight.glb", 1.0)
-		rd.position = Vector3(rx, -3.18, -16.5)
+		rd.position = Vector3(rx, -3.22, -17.9)
 		rd.rotation_degrees.y = 90.0
 		add_child(rd)
 
+	var pole_xs := [-22.0, -8.0, 6.0, 20.0]
+	for px in pole_xs:
+		var pole := AssetFactory.spawn_f2f("city/pole_concrete.glb", 0.95)
+		pole.position = Vector3(px, -3.2, -13.8)
+		add_child(pole)
+		if px == 6.0:
+			var tf := AssetFactory.spawn_f2f("city/pole_transformer.glb", 0.92)
+			tf.position = Vector3(px, 3.2, -13.3)
+			add_child(tf)
+	for i in range(pole_xs.size() - 1):
+		for wy in [5.2, 5.8]:
+			AssetFactory.add_power_wire(self, Vector3(pole_xs[i], wy, -13.8), Vector3(pole_xs[i + 1], wy, -13.8), 0.52)
+
+	var cobra := AssetFactory.spawn_f2f("city/city_streetlight.glb", 0.85)
+	cobra.position = Vector3(-4.5, -3.2, -13.8)
+	cobra.rotation_degrees.y = 180.0
+	add_child(cobra)
+
+	var street_glow := OmniLight3D.new()
+	street_glow.position = Vector3(-3.2, 3.0, -12.6)
+	street_glow.light_color = Color(1.0, 0.84, 0.56)
+	street_glow.light_energy = 1.6
+	street_glow.omni_range = 14.5
+	add_child(street_glow)
+
+	# Warm lit neighbor windows across the street for atmospheric night depth
+	var win_glow_mat := AssetFactory.make_solid_material(Color(1.0, 0.82, 0.52), 0.25, 0.0, 1.4)
+	for wpos in [Vector3(-12.0, 0.8, -24.1), Vector3(8.5, 0.8, -24.1)]:
+		AssetFactory.make_box_collider(self, Vector3(0.95, 1.15, 0.06), wpos, win_glow_mat, false)
+
+	# DENSE Neighboring Suburban Houses (city_siding_house) + Commercial Building across the alley!
 	for hcfg in [
-		[Vector3(-15.5, -3.2, -28.0), 0.0],
-		[Vector3(-2.5, -3.2, -28.5), 180.0],
-		[Vector3(11.5, -3.2, -27.5), 0.0],
-		[Vector3(-16.0, -3.2, -8.5), 90.0],
-		[Vector3(16.0, -3.2, -9.0), -90.0],
+		[Vector3(-22.0, -3.2, -29.0), 0.0],
+		[Vector3(-12.0, -3.2, -29.2), 180.0],
+		[Vector3(-2.0, -3.2, -29.0), 0.0],
+		[Vector3(8.5, -3.2, -29.2), 180.0],
+		[Vector3(18.5, -3.2, -29.0), 0.0],
+		[Vector3(-14.5, -3.2, -7.5), 90.0],
+		[Vector3(14.5, -3.2, -7.5), -90.0],
 	]:
-		var house := AssetFactory.spawn_psx_world("psx_house_a.glb", 1.0)
+		var house := AssetFactory.spawn_f2f("city/city_siding_house.glb", 1.0)
 		house.position = hcfg[0]
 		house.rotation_degrees.y = float(hcfg[1])
 		add_child(house)
-		var porch := OmniLight3D.new()
-		porch.position = (hcfg[0] as Vector3) + Vector3(0.0, 2.2, 4.4)
-		porch.light_color = Color(1.0, 0.78, 0.48)
-		porch.light_energy = 0.65
-		porch.omni_range = 9.0
-		add_child(porch)
 
-	# Parked PSX car & resident scooter in the kost courtyard below!
-	var yard_car := AssetFactory.spawn_psx_world("psx_car_civilian.glb", 1.0)
-	yard_car.position = Vector3(5.8, -3.2, -11.8)
-	yard_car.rotation_degrees.y = 12.0
+	# Cohesive Parked GGBot Cars & Resident Scooter below!
+	var yard_car := AssetFactory.spawn_f2f("vehicles/ggbot_sedan_black.glb", 1.0)
+	yard_car.position = Vector3(5.6, -3.2, -10.4)
+	yard_car.rotation_degrees.y = 14.0
 	add_child(yard_car)
+	var street_car := AssetFactory.spawn_f2f("vehicles/ggbot_sedan_blue.glb", 1.0)
+	street_car.position = Vector3(-9.5, -3.2, -20.5)
+	street_car.rotation_degrees.y = 180.0
+	add_child(street_car)
 	var yard_moto := AssetFactory.spawn_psx_world("psx_scooter.glb", 1.0)
 	yard_moto.position = Vector3(-4.2, -3.2, -9.2)
 	yard_moto.rotation_degrees.y = -40.0
@@ -337,17 +420,16 @@ func _build_props() -> void:
 	dist_tower.position = Vector3(22.0, -3.2, -48.0)
 	add_child(dist_tower)
 
-	# Courtyard PSX pine trees & bushes visible from Balcony!
-	for tcfg in [
-		[Vector3(-9.5, -3.2, -13.0), 0.44, 30.0],
-		[Vector3(9.8, -3.2, -12.0), 0.40, -60.0],
-		[Vector3(-22.0, -3.2, -24.0), 0.50, 110.0],
-		[Vector3(21.0, -3.2, -23.0), 0.48, -140.0],
-	]:
-		var tr := AssetFactory.spawn_psx_prop("tree_pine.glb", float(tcfg[1]), "A_LOD2")
-		tr.position = tcfg[0]
-		tr.rotation_degrees.y = float(tcfg[2])
+	# Dense Background Pine Treeline closing the entire horizon!
+	for tx in [-28.0, -20.0, -12.0, -4.0, 4.0, 12.0, 20.0, 28.0]:
+		var tr := AssetFactory.spawn_psx_prop("tree_pine.glb", 0.52, "A_LOD2")
+		tr.position = Vector3(tx, -3.2, -38.5)
+		tr.rotation_degrees.y = tx * 14.0
 		add_child(tr)
+	for side_t in [Vector3(-9.5, -3.2, -11.5), Vector3(9.8, -3.2, -11.2)]:
+		var st := AssetFactory.spawn_psx_prop("tree_pine.glb", 0.42, "A_LOD2")
+		st.position = side_t
+		add_child(st)
 
 	# Distant courtyard dark silhouette seen from balcony in Act 2 (real rigged PSX Intruder playing Idle!)
 	balcony_shadow_node = AssetFactory.spawn_psx_rigged("psx_intruder.glb")

@@ -86,7 +86,7 @@ func setup(p_world: KostWorld, p_player: PlayerController, p_hud: HudManager, p_
 	sound = p_sound
 
 	intruder = NpcActor.new()
-	intruder.setup("rigged:psx_intruder.glb", "", "", true, true)
+	intruder.setup("mixamo:mixamo_stranger.glb", "", "", true, true)
 	intruder.visible = false
 	world.add_child(intruder)
 
@@ -765,8 +765,15 @@ func _update_act5_stealth(delta: float) -> void:
 				_trigger_caught("Cahaya layar HP membuatmu ketahuan di tempat persembunyian!")
 				return
 			var near := dist < 3.0
+			var mic_on := sound.is_mic_detection_enabled()
+			var mic_lvl := sound.get_mic_noise_level() if mic_on else 0.0
 			if near:
-				if player.is_holding_breath() and _breath_stamina > 0.04:
+				if mic_on and mic_lvl > 0.34:
+					_unheld_danger += delta * 2.2
+					if _unheld_danger > 1.85:
+						_trigger_caught("Mikrofon menangkap suaramu di keheningan Kamar 304!")
+						return
+				elif player.is_holding_breath() and _breath_stamina > 0.04:
 					_breath_stamina = maxf(0.0, _breath_stamina - delta * 0.21)
 					_unheld_danger = maxf(0.0, _unheld_danger - delta * 1.4)
 				else:
@@ -777,7 +784,7 @@ func _update_act5_stealth(delta: float) -> void:
 			else:
 				_breath_stamina = minf(1.0, _breath_stamina + delta * 0.35)
 				_unheld_danger = maxf(0.0, _unheld_danger - delta * 2.0)
-			hud.set_hiding_ui(true, near, _breath_stamina)
+			hud.set_hiding_ui(true, near, _breath_stamina, mic_on, mic_lvl)
 	else:
 		hud.set_hiding_ui(hiding, false, _breath_stamina)
 

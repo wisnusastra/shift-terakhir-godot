@@ -186,7 +186,7 @@ func toggle_phone() -> void:
 		hud.set_phone_unread(false, "VHF Ch.07 — Bima (Menara 08)")
 		hud.render_phone(radio_messages, radio_replies)
 		sound.play_2d("sfx_radio_squelch", -8.0, 0.05)
-	player.set_phone_visible(will_open, _climax_stage > 0)
+	player.set_walkie_visible(will_open)
 	player.controls_enabled = not will_open
 	if will_open:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -447,6 +447,8 @@ func trigger_interact() -> void:
 				return
 			player.set_flashlight(false)
 			player.set_camera_item_visible(false)
+			player.set_walkie_visible(false)
+			player.set_binoculars_zoom(false)
 			player.enter_hiding_spot(spot_under_bed)
 			hud.set_hiding_ui(true, true, _breath_stamina)
 			hud.show_subtitle("Tahan napas [SPASI / TAHAN NAPAS]! Langkah kaki berat menaiki tangga kayu Menara 07...", 5.0)
@@ -624,14 +626,18 @@ func _update_climax_siege(delta: float) -> void:
 			sound.play_2d("sfx_footstep_wood", -2.5, 0.06)
 
 		var holding := player.is_holding_breath()
-		if holding:
+		var mic_on := sound.is_mic_detection_enabled()
+		var mic_lvl := sound.get_mic_noise_level() if mic_on else 0.0
+		if mic_on and mic_lvl > 0.34 and u > 0.35 and u < 0.80:
+			_breath_stamina = maxf(0.0, _breath_stamina - delta * 0.72)
+		elif holding:
 			_breath_stamina = maxf(0.0, _breath_stamina - delta * 0.14)
 		else:
 			_breath_stamina = minf(1.0, _breath_stamina + delta * 0.22)
 			# If player doesn't hold breath when cultist pauses right next to bed -> caught!
 			if u > 0.46 and u < 0.74:
 				_breath_stamina -= delta * 0.42
-		hud.set_hiding_ui(true, true, _breath_stamina)
+		hud.set_hiding_ui(true, true, _breath_stamina, mic_on, mic_lvl)
 		if _breath_stamina <= 0.02:
 			_trigger_ending(false)
 			return
@@ -699,6 +705,8 @@ func _trigger_ending(escaped: bool) -> void:
 	player.controls_enabled = false
 	player.set_flashlight(false)
 	player.set_camera_item_visible(false)
+	player.set_walkie_visible(false)
+	player.set_binoculars_zoom(false)
 	hud.set_hiding_ui(false, false, 1.0)
 	hud.set_phone_open(false)
 	hud.set_prompt("")

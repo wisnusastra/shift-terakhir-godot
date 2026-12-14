@@ -10,7 +10,10 @@ var phone_viewmodel: Node3D
 var phone_light: OmniLight3D
 var box_viewmodel: MeshInstance3D
 var camera_viewmodel: Node3D
+var walkie_viewmodel: Node3D
+var binocs_viewmodel: Node3D
 var cockpit_viewmodel: Node3D
+var _binocs_zoom := false
 var flashlight_spot: SpotLight3D
 var flash_strobe: OmniLight3D
 var _flash_timer := 0.0
@@ -43,7 +46,7 @@ var _idle_phase := 0.0
 var _strafe_roll := 0.0
 var _step_accum := 0.0
 var _shake_trauma := 0.0
-var _target_fov := 68.0
+var _target_fov := 64.0
 
 # Mobile touch virtual inputs
 var virtual_move := Vector2.ZERO
@@ -75,7 +78,7 @@ func _ready() -> void:
 	add_child(head_pivot)
 
 	camera = Camera3D.new()
-	camera.fov = 68.0
+	camera.fov = 64.0
 	camera.near = 0.06
 	camera.far = 180.0
 	camera.current = true
@@ -114,11 +117,30 @@ func _ready() -> void:
 	camera_viewmodel.visible = false
 	viewmodel_root.add_child(camera_viewmodel)
 
+	walkie_viewmodel = AssetFactory.spawn_ep3("custom/ep3_walkie_talkie.glb", 1.0)
+	walkie_viewmodel.position = Vector3(-0.20, -0.16, -0.30)
+	walkie_viewmodel.rotation_degrees = Vector3(12.0, 22.0, -6.0)
+	walkie_viewmodel.visible = false
+	viewmodel_root.add_child(walkie_viewmodel)
+
+	binocs_viewmodel = AssetFactory.spawn_f2f("props/ph_binoculars.glb", 0.9)
+	binocs_viewmodel.position = Vector3(0.0, -0.14, -0.26)
+	binocs_viewmodel.rotation_degrees = Vector3(0.0, 180.0, 0.0)
+	binocs_viewmodel.visible = false
+	viewmodel_root.add_child(binocs_viewmodel)
+
 	cockpit_viewmodel = AssetFactory.spawn_ep3("custom/ep3_steering_cockpit.glb", 1.0)
-	cockpit_viewmodel.position = Vector3(0.0, -0.05, 0.0)
+	cockpit_viewmodel.position = Vector3(0.0, -0.09, -0.36)
 	var af := cockpit_viewmodel.find_child("AirFreshener", true, false)
 	if af != null:
 		af.visible = false
+	# Subtle warm 90s cab dome fill so textured dashboard, 3-spoke wheel & analog gauges stay readable!
+	var cab_fill := OmniLight3D.new()
+	cab_fill.position = Vector3(0.0, 0.34, 0.12)
+	cab_fill.light_color = Color(0.95, 0.88, 0.72)
+	cab_fill.light_energy = 0.52
+	cab_fill.omni_range = 1.9
+	cockpit_viewmodel.add_child(cab_fill)
 	cockpit_viewmodel.visible = false
 	head_pivot.add_child(cockpit_viewmodel)
 
@@ -151,7 +173,12 @@ func set_spawn(pos: Vector3, start_yaw: float, start_pitch := -0.04) -> void:
 	_smooth_yaw = start_yaw
 	_smooth_pitch = start_pitch
 	_eye_height = 1.62
-	_target_fov = 68.0
+	_binocs_zoom = false
+	if walkie_viewmodel != null:
+		walkie_viewmodel.visible = false
+	if binocs_viewmodel != null:
+		binocs_viewmodel.visible = false
+	_target_fov = 64.0
 	_sync_camera(0.0)
 
 
@@ -169,6 +196,19 @@ func set_camera_item_visible(on: bool) -> void:
 		camera_viewmodel.visible = on
 
 
+func set_walkie_visible(on: bool) -> void:
+	if walkie_viewmodel != null:
+		walkie_viewmodel.visible = on
+	phone_light.light_energy = 0.25 if on else 0.0
+
+
+func set_binoculars_zoom(on: bool) -> void:
+	_binocs_zoom = on
+	if binocs_viewmodel != null:
+		binocs_viewmodel.visible = on
+	_target_fov = 28.0 if on else 64.0
+
+
 func set_driving_mode(on: bool) -> void:
 	driving_mode = on
 	drive_speed = 0.0
@@ -177,9 +217,11 @@ func set_driving_mode(on: bool) -> void:
 		cockpit_viewmodel.visible = on
 	if on:
 		is_crouching = false
+		set_walkie_visible(false)
+		set_binoculars_zoom(false)
 		_eye_height = 1.48
 		if cockpit_viewmodel != null:
-			cockpit_viewmodel.position = Vector3(0.0, -0.12, -0.10)
+			cockpit_viewmodel.position = Vector3(0.0, -0.09, -0.36)
 		set_flashlight(true, 8.5)
 		if flashlight_spot != null:
 			flashlight_spot.position = Vector3(0.0, -0.35, -2.25)

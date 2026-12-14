@@ -66,6 +66,11 @@ func _ready() -> void:
 		sound_mgr.set_master_volume(vol)
 		player.sensitivity = sens
 	)
+	hud.mic_detection_toggled.connect(func(enabled: bool):
+		sound_mgr.set_mic_detection_enabled(enabled)
+		if enabled:
+			hud.show_subtitle("Deteksi Mikrofon Asli AKTIF — tetap diam saat bersembunyi!", 3.5)
+	)
 
 	# Automated visual verification screenshot mode (pass --capture-preview on desktop)
 	if "--capture-preview" in OS.get_cmdline_user_args() or "--capture-preview" in OS.get_cmdline_args():
@@ -132,6 +137,8 @@ func _start_episode(ep: int) -> void:
 	hud.set_phone_button_label("HP" if ep != 3 else "RADIO")
 	player.set_driving_mode(false)
 	player.set_camera_item_visible(false)
+	player.set_walkie_visible(false)
+	player.set_binoculars_zoom(false)
 	player.set_flashlight(false)
 	sound_mgr.set_music_theme("none")
 	active_episode = ep
@@ -153,6 +160,8 @@ func _return_to_title() -> void:
 	player.controls_enabled = false
 	player.set_driving_mode(false)
 	player.set_camera_item_visible(false)
+	player.set_walkie_visible(false)
+	player.set_binoculars_zoom(false)
 	player.set_flashlight(false)
 	hud.set_driving_hud(false)
 	hud.set_phone_button_label("HP")

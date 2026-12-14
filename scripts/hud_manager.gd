@@ -15,6 +15,7 @@ signal cctv_closed()
 signal peephole_closed()
 signal document_closed()
 signal settings_changed(volume: float, sens: float, vhs_on: bool, touch_on: bool)
+signal mic_detection_toggled(enabled: bool)
 
 # VHS Post-processing layer (lives on CanvasLayer 1, crisp UI on CanvasLayer 2)
 var vhs_layer: CanvasLayer
@@ -28,7 +29,10 @@ var top_left_hud: VBoxContainer
 var top_right_hud: VBoxContainer
 var rec_label: Label
 var objective_label: Label
+var subtitle_panel: PanelContainer
 var subtitle_label: Label
+var _subtitle_full := ""
+var _subtitle_chars := 0.0
 var _subtitle_timer := 0.0
 var crosshair: ColorRect
 var prompt_label: Label
@@ -300,26 +304,32 @@ func _build_gameplay_hud() -> void:
 	prompt_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(prompt_label)
 
-	# Fears-to-Fathom pale-yellow bottom inner monologue (clear of left joystick & right buttons!)
+	# Signature Fears-to-Fathom dark-highlighted bottom subtitle bar (BATPANn F2F_DialogueBackground style!)
+	subtitle_panel = PanelContainer.new()
+	subtitle_panel.anchor_left = 0.23
+	subtitle_panel.anchor_right = 0.77
+	subtitle_panel.anchor_top = 1.0
+	subtitle_panel.anchor_bottom = 1.0
+	subtitle_panel.offset_left = 0.0
+	subtitle_panel.offset_right = 0.0
+	subtitle_panel.offset_top = -84.0
+	subtitle_panel.offset_bottom = -22.0
+	subtitle_panel.add_theme_stylebox_override("panel", _make_style(Color(0.02, 0.02, 0.025, 0.78), Color(0.18, 0.18, 0.16, 0.35), 4, 8))
+	subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle_panel.visible = false
+	add_child(subtitle_panel)
+
 	subtitle_label = Label.new()
-	subtitle_label.anchor_left = 0.22
-	subtitle_label.anchor_right = 0.78
-	subtitle_label.anchor_top = 1.0
-	subtitle_label.anchor_bottom = 1.0
-	subtitle_label.offset_left = 0.0
-	subtitle_label.offset_right = 0.0
-	subtitle_label.offset_top = -86.0
-	subtitle_label.offset_bottom = -20.0
 	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle_label.add_theme_font_size_override("font_size", 17)
-	subtitle_label.add_theme_color_override("font_color", Color(0.98, 0.93, 0.68))
+	subtitle_label.add_theme_font_size_override("font_size", 16)
+	subtitle_label.add_theme_color_override("font_color", Color(0.98, 0.94, 0.70))
 	subtitle_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.96))
-	subtitle_label.add_theme_constant_override("shadow_offset_x", 2)
-	subtitle_label.add_theme_constant_override("shadow_offset_y", 2)
+	subtitle_label.add_theme_constant_override("shadow_offset_x", 1)
+	subtitle_label.add_theme_constant_override("shadow_offset_y", 1)
 	subtitle_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(subtitle_label)
+	subtitle_panel.add_child(subtitle_label)
 
 
 func _build_peek_and_breath() -> void:
@@ -913,6 +923,14 @@ func _build_pause_screen() -> void:
 	)
 	vb.add_child(touch_chk)
 
+	var mic_chk := CheckButton.new()
+	mic_chk.text = "Deteksi Mikrofon Asli (Saat Sembunyi)"
+	mic_chk.button_pressed = false
+	mic_chk.toggled.connect(func(v: bool):
+		mic_detection_toggled.emit(v)
+	)
+	vb.add_child(mic_chk)
+
 	var resume := _make_button("Lanjutkan Main", Color(0.16, 0.34, 0.22), Color(0.4, 0.75, 0.5), 15)
 	resume.pressed.connect(func(): pause_toggled.emit())
 	vb.add_child(resume)
@@ -931,7 +949,7 @@ func _sync_hud_state() -> void:
 	top_right_hud.visible = not modal_open
 	crosshair.visible = not modal_open
 	prompt_label.visible = not modal_open
-	subtitle_label.visible = not modal_open
+	subtitle_panel.visible = (not modal_open) and (subtitle_label.text != "")
 	touch_root.visible = touch_enabled and not modal_open
 	btn_pause_top.visible = touch_enabled and not modal_open
 	if modal_open:
@@ -1019,9 +1037,14 @@ func _process(delta: float) -> void:
 			_flash_rect.color = Color(_flash_color.r, _flash_color.g, _flash_color.b, _flash_alpha)
 
 	if _subtitle_timer > 0.0:
+		if _subtitle_chars < float(_subtitle_full.length()):
+			_subtitle_chars = minf(float(_subtitle_full.length()), _subtitle_chars + delta * 68.0)
+			subtitle_label.text = _subtitle_full.substr(0, int(_subtitle_chars))
 		_subtitle_timer -= delta
 		if _subtitle_timer <= 0.0:
+			_subtitle_full = ""
 			subtitle_label.text = ""
+			subtitle_panel.visible = false
 
 
 func _input(event: InputEvent) -> void:
@@ -1183,8 +1206,17 @@ func set_objective(text: String) -> void:
 
 
 func show_subtitle(text: String, duration := 4.4) -> void:
-	subtitle_label.text = text
+	_subtitle_full = text
+	# Instant reveal for static preview captures (>= 8.5s), smooth F2F typewriter in live play!
+	if duration >= 8.5 or text == "":
+		_subtitle_chars = float(text.length())
+		subtitle_label.text = text
+	else:
+		_subtitle_chars = 0.0
+		subtitle_label.text = ""
 	_subtitle_timer = duration
+	var modal_open := title_overlay.visible or intro_overlay.visible or ending_overlay.visible or cctv_open or peephole_open or doc_open or pause_overlay.visible or phone_open or dialogue_open
+	subtitle_panel.visible = (not modal_open) and (text != "")
 
 
 func set_prompt(text: String) -> void:
@@ -1203,11 +1235,21 @@ func set_prompt(text: String) -> void:
 		crosshair.color = Color(0.95, 0.95, 0.90, 0.75)
 
 
-func set_hiding_ui(hiding: bool, danger_near: bool, stamina: float) -> void:
+func set_hiding_ui(hiding: bool, danger_near: bool, stamina: float, mic_active := false, mic_level := 0.0) -> void:
 	peek_overlay.visible = hiding
 	breath_panel.visible = hiding and danger_near and not phone_open and not pause_overlay.visible
 	_btn_breath.visible = hiding and touch_enabled and touch_root.visible
 	breath_bar.value = clampf(stamina * 100.0, 0.0, 100.0)
+	if mic_active:
+		if mic_level > 0.34:
+			breath_label.text = "[MIKROFON TERDETEKSI!] DIAM — SUARAMU TERDENGAR!"
+			breath_label.add_theme_color_override("font_color", Color(1.0, 0.36, 0.32))
+		else:
+			breath_label.text = "[MIC AKTIF + TAHAN NAPAS] JANGAN BERSUARA"
+			breath_label.add_theme_color_override("font_color", Color(0.96, 0.84, 0.68))
+	else:
+		breath_label.text = "[TAHAN NAPAS] JANGAN BERSUARA"
+		breath_label.add_theme_color_override("font_color", Color(0.96, 0.78, 0.76))
 
 
 func set_phone_unread(unread: bool, contact_name := "Rian") -> void:

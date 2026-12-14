@@ -41,6 +41,14 @@ var _weather_lpf: AudioEffectLowPassFilter
 var _ambient_event_timer := 18.0
 var _store_mode := true
 
+# Optional Fears-to-Fathom Real-Time Microphone Detection (F2F_Microphone style!)
+# Disabled by default until enabled in Pause Menu; gracefully ignores headless/no-mic setups.
+var _mic_enabled := false
+var _mic_player: AudioStreamPlayer
+var _mic_capture: AudioEffectCapture
+var _mic_bus_idx := -1
+var _mic_noise_rms := 0.0
+
 
 func _ready() -> void:
 	var weather_bus_idx := AudioServer.get_bus_index("Weather")
@@ -356,3 +364,60 @@ func play_3d(parent: Node3D, world_pos: Vector3, name: String, volume_db := -1.5
 	p.global_position = world_pos
 	p.play()
 	p.finished.connect(p.queue_free)
+
+
+func _exit_tree() -> void:
+	if _mic_player != null and _mic_player.playing:
+		_mic_player.stop()
+
+
+func set_mic_detection_enabled(enabled: bool) -> void:
+	_mic_enabled = enabled
+	_mic_noise_rms = 0.0
+	if not enabled:
+		if _mic_player != null and _mic_player.playing:
+			_mic_player.stop()
+		return
+	if DisplayServer.get_name() == "headless":
+		return
+	if _mic_bus_idx == -1:
+		_mic_bus_idx = AudioServer.get_bus_index("MicMonitor")
+		if _mic_bus_idx == -1:
+			_mic_bus_idx = AudioServer.bus_count
+			AudioServer.add_bus(_mic_bus_idx)
+			AudioServer.set_bus_name(_mic_bus_idx, "MicMonitor")
+			AudioServer.set_bus_mute(_mic_bus_idx, true)
+			_mic_capture = AudioEffectCapture.new()
+			_mic_capture.buffer_length = 0.2
+			AudioServer.add_bus_effect(_mic_bus_idx, _mic_capture)
+		elif AudioServer.get_bus_effect_count(_mic_bus_idx) > 0:
+			_mic_capture = AudioServer.get_bus_effect(_mic_bus_idx, 0) as AudioEffectCapture
+	if _mic_player == null:
+		_mic_player = AudioStreamPlayer.new()
+		_mic_player.bus = "MicMonitor"
+		_mic_player.stream = AudioStreamMicrophone.new()
+		add_child(_mic_player)
+	if not _mic_player.playing:
+		_mic_player.play()
+
+
+func is_mic_detection_enabled() -> bool:
+	return _mic_enabled and _mic_capture != null
+
+
+func get_mic_noise_level() -> float:
+	if not _mic_enabled or _mic_capture == null:
+		return 0.0
+	var frames := _mic_capture.get_frames_available()
+	if frames > 32:
+		var buf := _mic_capture.get_buffer(mini(frames, 1024))
+		var sum_sq := 0.0
+		for v in buf:
+			var mono := (v.x + v.y) * 0.5
+			sum_sq += mono * mono
+		var rms := sqrt(sum_sq / float(buf.size()))
+		# Normalize typical speaking/loud breathing (0.04..0.28) into 0.0..1.0
+		_mic_noise_rms = lerpf(_mic_noise_rms, clampf(rms * 5.2, 0.0, 1.0), 0.45)
+	else:
+		_mic_noise_rms = maxf(0.0, _mic_noise_rms - 0.03)
+	return _mic_noise_rms

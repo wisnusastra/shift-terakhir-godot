@@ -58,7 +58,11 @@ func _process(delta: float) -> void:
 
 func setup(model_id: String, face_tex := "", jacket_tex := "", has_flashlight := false, wet_steps := false) -> void:
 	_wet_steps = wet_steps
-	if model_id.begins_with("rigged:"):
+	if model_id.begins_with("mixamo:"):
+		var mfname := model_id.substr(7)
+		model_root = AssetFactory.spawn_f2f("mixamo/" + mfname, 1.0)
+		add_child(model_root)
+	elif model_id.begins_with("rigged:"):
 		var fname := model_id.substr(7)
 		model_root = AssetFactory.spawn_psx_rigged(fname)
 		add_child(model_root)
@@ -77,17 +81,23 @@ func setup(model_id: String, face_tex := "", jacket_tex := "", has_flashlight :=
 	anim_player = _find_anim_player(model_root)
 	skeleton = _find_skeleton(model_root)
 	if anim_player != null:
-		for anim_name in ["Idle", "Walk", "Sneak", "LookAround"]:
+		for anim_name in ["Idle", "Walk", "Sneak", "LookAround", "Talk", "Ritual"]:
 			if anim_player.has_animation(anim_name):
 				anim_player.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 		play_anim("Idle", 0.0)
 
 	if has_flashlight:
-		# Attach flashlight cleanly to Chest/LowerArm bone if rigged so the beam moves naturally with posture!
+		# Attach flashlight cleanly to Chest / Mixamo Spine2 bone if rigged so the beam moves naturally with posture!
 		var torch_holder := Node3D.new()
-		if skeleton != null and skeleton.find_bone("Chest") != -1:
+		var chest_bone := ""
+		if skeleton != null:
+			for cand in ["Chest", "mixamorig:Spine2", "Spine2"]:
+				if skeleton.find_bone(cand) != -1:
+					chest_bone = cand
+					break
+		if skeleton != null and chest_bone != "":
 			var ba := BoneAttachment3D.new()
-			ba.bone_name = "Chest"
+			ba.bone_name = chest_bone
 			skeleton.add_child(ba)
 			ba.add_child(torch_holder)
 			torch_holder.position = Vector3(-0.22, -0.04, 0.28)

@@ -16,9 +16,9 @@ void fragment() {
 	vec2 uv = SCREEN_UV;
 	vec2 centered = uv * 2.0 - 1.0;
 
-	// Very subtle lens edge curvature only (no bulky black CRT borders!)
+	// Authentic Fears-to-Fathom subtle camcorder fisheye lens curve (inspired by BATPANn VHS_Mobile.shader!)
 	float dist_sq = dot(centered, centered);
-	uv = uv + centered * dist_sq * (0.004 * vhs_strength);
+	uv = uv + centered * dist_sq * (0.018 * vhs_strength);
 
 	if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
 		COLOR = vec4(0.0, 0.0, 0.0, 1.0);
@@ -31,9 +31,9 @@ void fragment() {
 			sample_uv.x += (tear_n - 0.5) * 0.075 * glitch_intensity;
 		}
 
-		// Subtle optical chromatic aberration at edges & during scares
-		float edge = smoothstep(0.35, 1.25, length(centered));
-		float ca = (0.0005 * edge + glitch_intensity * 0.007 + danger_intensity * 0.0022) * vhs_strength;
+		// Authentic F2F subtle horizontal chromatic bleed (stronger at lens edge & scares)
+		float edge = smoothstep(0.28, 1.20, length(centered));
+		float ca = (0.0014 * edge + glitch_intensity * 0.008 + danger_intensity * 0.0025) * vhs_strength;
 		float r = texture(screen_texture, vec2(sample_uv.x + ca, sample_uv.y)).r;
 		float g = texture(screen_texture, sample_uv).g;
 		float b = texture(screen_texture, vec2(sample_uv.x - ca, sample_uv.y)).b;

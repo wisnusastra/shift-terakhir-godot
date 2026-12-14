@@ -344,14 +344,58 @@ func _build_interior_props() -> void:
 	restock_box_fridge = AssetFactory.make_box_collider(self, Vector3(0.48, 0.38, 0.42), Vector3(2.95, 0.19, 0.85), cardboard_mat, false)
 	restock_box_fridge.visible = false
 
-	# Breaker Panel (MCB)
-	var breaker := MeshInstance3D.new()
-	var brm := BoxMesh.new()
-	brm.size = Vector3(0.12, 0.62, 0.48)
-	breaker.mesh = brm
-	breaker.material_override = AssetFactory.make_pbr_material("breaker_panel", Vector3.ONE, 0.5, 0.35)
-	breaker.position = Vector3(4.84, 1.65, 4.4)
+	# Breaker Panel (Real Photorealistic Poly Haven CC0 Power Box + Mounted CCTV Cameras + Counter Clutter!)
+	var breaker := AssetFactory.spawn_f2f("props/ph_power_box_01.glb", 1.15)
+	breaker.position = Vector3(4.82, 1.42, 4.4)
+	breaker.rotation_degrees.y = -90.0
 	add_child(breaker)
+
+	for cam_cfg in [
+		[Vector3(-4.65, 2.82, -5.55), 35.0],
+		[Vector3(4.65, 2.82, 1.95), -140.0],
+		[Vector3(-4.65, 2.82, 5.65), 145.0],
+	]:
+		var cam_prop := AssetFactory.spawn_f2f("props/ph_security_camera_01.glb", 1.0)
+		cam_prop.position = cam_cfg[0]
+		cam_prop.rotation_degrees.y = float(cam_cfg[1])
+		add_child(cam_prop)
+
+	var back_cage := AssetFactory.spawn_f2f("props/ph_caged_hanging_light.glb", 1.0)
+	back_cage.position = Vector3(0.0, 2.72, 4.1)
+	add_child(back_cage)
+
+	var counter_cigs := AssetFactory.spawn_f2f("props/ph_cigarette_pack.glb", 1.15)
+	counter_cigs.position = Vector3(-2.45, 1.025, -1.90)
+	counter_cigs.rotation_degrees.y = 24.0
+	add_child(counter_cigs)
+
+	var trash_can_ext := AssetFactory.spawn_f2f("props/ph_metal_trash_can.glb", 1.0)
+	trash_can_ext.position = Vector3(-4.55, 0.0, -6.55)
+	add_child(trash_can_ext)
+
+	var sw_back := AssetFactory.spawn_f2f("props/f2f_light_switch.glb", 1.15)
+	sw_back.position = Vector3(-0.92, 1.35, 2.09)
+	add_child(sw_back)
+
+	var store_cal := MeshInstance3D.new()
+	var sc_q := QuadMesh.new()
+	sc_q.size = Vector2(0.42, 0.56)
+	store_cal.mesh = sc_q
+	store_cal.position = Vector3(-4.87, 1.68, -2.55)
+	store_cal.rotation_degrees.y = 90.0
+	store_cal.material_override = AssetFactory.make_psx_texture_material("res://assets/textures/indo_calendar_2026.png", Vector3.ONE, 0.78)
+	add_child(store_cal)
+
+	var back_gallon := AssetFactory.spawn_f2f("props/ph_plastic_bottle_gallon.glb", 1.05)
+	back_gallon.position = Vector3(1.15, 0.0, 5.45)
+	add_child(back_gallon)
+	var back_box := AssetFactory.spawn_f2f("props/ph_cardboard_box_01.glb", 1.1)
+	back_box.position = Vector3(0.95, 0.0, 4.75)
+	back_box.rotation_degrees.y = 28.0
+	add_child(back_box)
+	var back_clean := AssetFactory.spawn_f2f("props/ph_all_purpose_cleaner.glb", 1.05)
+	back_clean.position = Vector3(-2.22, 0.84, 5.42)
+	add_child(back_clean)
 
 	# REAL RigidBody3D Physical Paint Bucket propping rear door!
 	rear_bucket_body = RigidBody3D.new()
@@ -544,8 +588,8 @@ func _build_real_world_exterior() -> void:
 	moon_light.light_energy = 0.22
 	add_child(moon_light)
 
-	# 100% COHESIVE GGBOT VEHICLES + PSX SCOOTER!
-	scooter_node = AssetFactory.spawn_psx_world("psx_scooter.glb", 1.0)
+	# 100% COHESIVE VEHICLES + DETAILED POKI3D VESPA SCOOTER!
+	scooter_node = AssetFactory.spawn_f2f("vehicles/vespa_scooter.glb", 1.0)
 	scooter_node.position = Vector3(3.2, 0.0, -9.8)
 	scooter_node.rotation_degrees.y = -32.0
 	scooter_node.visible = false
@@ -559,8 +603,8 @@ func _build_real_world_exterior() -> void:
 	AssetFactory.add_contact_shadow(police_car_node, 4.5, 2.0)
 	add_child(police_car_node)
 
-	# Parked black sedan across the street at the restaurant for lived-in street depth!
-	var parked_car := AssetFactory.spawn_f2f("vehicles/ggbot_sedan_black.glb", 1.0)
+	# Parked FanZero commercial van & sedan across the street at the restaurant for crisp realism!
+	var parked_car := AssetFactory.spawn_f2f("vehicles/fz_van.glb", 1.0)
 	parked_car.position = Vector3(-8.5, 0.0, -25.4)
 	parked_car.rotation_degrees.y = 2.0
 	add_child(parked_car)

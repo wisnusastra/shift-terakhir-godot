@@ -13,6 +13,7 @@ var alarm_node: Node3D
 var coffee_mug_node: Node3D
 var house_key_node: Node3D
 var scooter_node: Node3D
+var ceiling_fan_node: Node3D
 var front_door_open := false
 
 
@@ -107,30 +108,70 @@ func _build_house() -> void:
 	wall_clock.rotation_degrees.y = -90.0
 	add_child(wall_clock)
 
-	# Bed + Nightstand + Red LED Alarm Clock
-	var mattress_mat := AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Mattress.jpg", Vector3.ONE, 0.90)
-	AssetFactory.make_box_collider(self, Vector3(1.25, 0.44, 2.05), Vector3(-2.55, 0.44, 1.65), mattress_mat)
-	AssetFactory.make_box_collider(self, Vector3(1.30, 0.82, 0.10), Vector3(-2.55, 0.41, 2.72), wood_dark, false)
-	AssetFactory.make_box_collider(self, Vector3(0.7, 0.14, 0.36), Vector3(-2.55, 0.72, 2.42), AssetFactory.make_solid_material(Color(0.85, 0.84, 0.80), 0.9), false)
-	AssetFactory.add_contact_shadow(self, 1.5, 2.3, Vector3(-2.55, 0.0, 1.65))
+	# Real Sculpted Poly Haven CC0 Vintage Day Bed + Nightstand + Real Alarm Clock!
+	var ph_bed := AssetFactory.spawn_f2f("props/ph_vintage_day_bed.glb", 1.0)
+	ph_bed.position = Vector3(-2.50, 0.0, 1.65)
+	ph_bed.rotation_degrees.y = 90.0
+	add_child(ph_bed)
+	AssetFactory.make_box_collider(self, Vector3(1.25, 0.72, 2.05), Vector3(-2.50, 0.36, 1.65), null, true, false)
+	AssetFactory.add_contact_shadow(self, 1.5, 2.3, Vector3(-2.50, 0.0, 1.65))
 
-	AssetFactory.make_box_collider(self, Vector3(0.55, 0.62, 0.55), Vector3(-1.55, 0.31, 2.35), wood_dark)
-	alarm_node = AssetFactory.make_box_collider(self, Vector3(0.18, 0.10, 0.12), Vector3(-1.55, 0.67, 2.35), AssetFactory.make_solid_material(Color(0.14, 0.15, 0.17), 0.45), false)
-	var clk_face := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.14, 0.06)
-	clk_face.mesh = qm
-	clk_face.position = Vector3(0, 0.01, -0.062)
-	clk_face.rotation_degrees.y = 180.0
-	clk_face.material_override = AssetFactory.make_solid_material(Color(0.95, 0.25, 0.20), 0.2, 0.0, 1.8)
-	alarm_node.add_child(clk_face)
+	AssetFactory.make_box_collider(self, Vector3(0.55, 0.62, 0.55), Vector3(-1.45, 0.31, 2.35), wood_dark)
+	alarm_node = AssetFactory.spawn_f2f("props/ph_alarm_clock_01.glb", 1.15)
+	alarm_node.position = Vector3(-1.45, 0.62, 2.35)
+	alarm_node.rotation_degrees.y = 165.0
+	add_child(alarm_node)
 
-	# Retro CRT TV on side cabinet (left wall)
-	AssetFactory.make_box_collider(self, Vector3(0.55, 0.62, 1.1), Vector3(-3.0, 0.31, -0.65), wood_dark)
-	var tv := AssetFactory.spawn_f2f("interior/retro_tv.glb", 1.0)
-	tv.position = Vector3(-2.98, 0.62, -0.65)
+	# Real Poly Haven Weathered Wooden Drawer + Photorealistic CRT TV + Kettle + Fuse Box + Cage Ceiling Light!
+	var drawer := AssetFactory.spawn_f2f("props/ph_vintage_wooden_drawer_01.glb", 0.85)
+	drawer.position = Vector3(-2.98, 0.0, -0.65)
+	drawer.rotation_degrees.y = 90.0
+	add_child(drawer)
+	AssetFactory.make_box_collider(self, Vector3(0.60, 0.98, 1.15), Vector3(-2.98, 0.49, -0.65), null, true, false)
+	var tv := AssetFactory.spawn_f2f("props/ph_television_02.glb", 0.95)
+	tv.position = Vector3(-2.95, 0.98, -0.65)
 	tv.rotation_degrees.y = 90.0
 	add_child(tv)
+
+	var fuse_box := AssetFactory.spawn_f2f("props/ph_power_box_01.glb", 0.95)
+	fuse_box.position = Vector3(1.10, 1.48, -2.86)
+	fuse_box.rotation_degrees.y = 90.0
+	add_child(fuse_box)
+
+	var cage_light := AssetFactory.spawn_f2f("props/ph_caged_hanging_light.glb", 1.0)
+	cage_light.position = Vector3(0.0, 2.58, 0.0)
+	add_child(cage_light)
+
+	# Rotating Poly Haven Ceiling Fan + Wall Light Switch + Indonesian 2026 Calendar + Daily Clutter!
+	ceiling_fan_node = AssetFactory.spawn_f2f("props/ph_ceiling_fan.glb", 1.0)
+	ceiling_fan_node.position = Vector3(0.0, 2.95, 0.65)
+	add_child(ceiling_fan_node)
+
+	var sw_front := AssetFactory.spawn_f2f("props/f2f_light_switch.glb", 1.15)
+	sw_front.position = Vector3(-0.78, 1.32, -2.90)
+	sw_front.rotation_degrees.y = 180.0
+	add_child(sw_front)
+
+	var cal_mi := MeshInstance3D.new()
+	var cal_q := QuadMesh.new()
+	cal_q.size = Vector2(0.42, 0.56)
+	cal_mi.mesh = cal_q
+	cal_mi.position = Vector3(1.92, 1.62, -2.89)
+	cal_mi.material_override = AssetFactory.make_psx_texture_material("res://assets/textures/indo_calendar_2026.png", Vector3.ONE, 0.78)
+	add_child(cal_mi)
+
+	var gallon := AssetFactory.spawn_f2f("props/ph_plastic_bottle_gallon.glb", 1.05)
+	gallon.position = Vector3(2.15, 0.0, 2.48)
+	add_child(gallon)
+
+	var cleaner := AssetFactory.spawn_f2f("props/ph_all_purpose_cleaner.glb", 1.05)
+	cleaner.position = Vector3(2.85, 0.84, 2.30)
+	add_child(cleaner)
+
+	var cbox := AssetFactory.spawn_f2f("props/ph_cardboard_box_01.glb", 1.0)
+	cbox.position = Vector3(-2.78, 0.0, -1.78)
+	cbox.rotation_degrees.y = 18.0
+	add_child(cbox)
 
 	# Kitchen counter on right side: Microwave, Gas Burner, Cutting Board, Plate & Coffee Mug!
 	AssetFactory.make_box_collider(self, Vector3(0.75, 0.84, 2.6), Vector3(2.85, 0.42, 1.15), wood_dark)
@@ -157,6 +198,16 @@ func _build_house() -> void:
 	coffee_mug_node = AssetFactory.spawn_psx_detail("prop_coffee_mug.glb", 1.2)
 	coffee_mug_node.position = Vector3(2.75, 0.84, 0.72)
 	add_child(coffee_mug_node)
+
+	var kettle := AssetFactory.spawn_f2f("props/ph_vintage_electric_kettle.glb", 1.0)
+	kettle.position = Vector3(2.84, 0.84, 0.48)
+	kettle.rotation_degrees.y = -72.0
+	add_child(kettle)
+
+	var cigs := AssetFactory.spawn_f2f("props/ph_cigarette_pack.glb", 1.15)
+	cigs.position = Vector3(-1.82, 0.785, -2.30)
+	cigs.rotation_degrees.y = 22.0
+	add_child(cigs)
 
 	# Entry Wooden Table (retro_table) + Brass Scooter Key + Banker Lamp + Books + Chair + Wastebasket!
 	var entry_tbl := AssetFactory.spawn_f2f("interior/retro_table.glb", 1.0)
@@ -252,7 +303,7 @@ func _build_neighborhood() -> void:
 	add_child(slamp)
 
 	# Protagonist's parked PSX Scooter in front yard!
-	scooter_node = AssetFactory.spawn_psx_world("psx_scooter.glb", 1.0)
+	scooter_node = AssetFactory.spawn_f2f("vehicles/vespa_scooter.glb", 1.0)
 	scooter_node.position = Vector3(1.65, 0.0, -6.4)
 	scooter_node.rotation_degrees.y = -58.0
 	AssetFactory.add_contact_shadow(scooter_node, 1.1, 1.8)
@@ -293,3 +344,5 @@ func set_front_door_open(open: bool) -> void:
 
 func update_environment(delta: float) -> void:
 	front_door_pivot.rotation_degrees.y = lerpf(front_door_pivot.rotation_degrees.y, _front_door_deg, minf(1.0, delta * 6.0))
+	if ceiling_fan_node != null:
+		ceiling_fan_node.rotation.y += delta * 2.2

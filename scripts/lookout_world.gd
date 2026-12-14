@@ -168,43 +168,39 @@ func _build_forest_terrain_and_woods() -> void:
 		bush.position = bpos
 		add_child(bush)
 
-	# LUSH BROADLEAF TREES + WIND-SWAYING TROPICAL FERNS lining the entire forestry highway & clearings!
-	var sway_shader := load("res://shaders/sway_foliage.gdshader") as Shader
-	var fern_mat := ShaderMaterial.new()
-	if sway_shader != null:
-		fern_mat.shader = sway_shader
-		fern_mat.set_shader_parameter("albedo_tint", Color(0.16, 0.34, 0.14, 1.0))
-		fern_mat.set_shader_parameter("wind_speed", 1.75)
-		fern_mat.set_shader_parameter("wind_strength", 0.075)
-
-	# Dense broadleaf + pine corridor flanking the playable South Driving Road (z = 30..68)!
+	# REAL ALPHA-TEXTURED BROADLEAF OAK, DECIDUOUS TREES, FERNS & DRY GRASS lining the entire forestry highway & clearings!
+	# (Zero untextured cartoon spheres or flat boxes — every leaf & grass card uses real alpha-cutout textures!)
 	for rz in [32.0, 37.0, 42.0, 47.0, 52.0, 57.0, 62.0, 68.0]:
 		for side in [-1.0, 1.0]:
 			if rz >= 59.0 and side < 0.0:
 				continue  # Keep Warung Kopi Gunung clearing open on West side!
-			var t_road := AssetFactory.spawn_ep3("custom/ep3_broadleaf_tree.glb" if int(rz) % 2 == 0 else "env/VEG_Pine_B.glb", rng.randf_range(0.95, 1.30))
-			t_road.position = Vector3(side * rng.randf_range(5.8, 9.5), 0.0, rz)
+			var idx_pick := (int(rz) + (1 if side > 0.0 else 0)) % 3
+			var t_road: Node3D
+			if idx_pick == 0:
+				t_road = AssetFactory.spawn_ep3("custom/ep3_broadleaf_tree.glb", rng.randf_range(0.88, 1.15))
+			elif idx_pick == 1:
+				t_road = AssetFactory.spawn_ep3("custom/ep3_deciduous_tree.glb", rng.randf_range(0.85, 1.10))
+			else:
+				t_road = AssetFactory.spawn_ep3("env/VEG_Pine_B.glb", rng.randf_range(1.0, 1.35))
+			t_road.position = Vector3(side * rng.randf_range(5.8, 9.6), 0.0, rz)
 			t_road.rotation_degrees.y = rng.randf_range(0.0, 360.0)
 			add_child(t_road)
-			var fern := AssetFactory.spawn_ep3("custom/ep3_fern_clump.glb", rng.randf_range(0.85, 1.35))
-			fern.position = Vector3(side * rng.randf_range(3.0, 4.4), 0.0, rz + rng.randf_range(-1.8, 1.8))
+
+			var fern := AssetFactory.spawn_ep3("custom/ep3_fern_clump.glb" if int(rz) % 2 == 0 else "env/VEG_Grass_Dry.glb", rng.randf_range(0.9, 1.35))
+			fern.position = Vector3(side * rng.randf_range(3.0, 4.5), 0.0, rz + rng.randf_range(-1.8, 1.8))
 			fern.rotation_degrees.y = rng.randf_range(0.0, 360.0)
-			if sway_shader != null:
-				_apply_mat_recursive(fern, fern_mat)
 			add_child(fern)
 
-	# Extra swaying tropical ferns around Menara 07, Generator Shed, and North Camp!
+	# Extra alpha-textured forest ferns & dry grass around Menara 07, Generator Shed, and North Camp!
 	for fpos in [
 		Vector3(-4.0, 0.0, 10.5), Vector3(-4.4, 0.0, 2.5), Vector3(4.4, 0.0, 4.0),
 		Vector3(4.8, 0.0, -5.5), Vector3(-4.2, 0.0, -10.5), Vector3(3.8, 0.0, -15.5),
 		Vector3(-3.5, 0.0, -19.0), Vector3(5.6, 0.0, -22.5), Vector3(-4.5, 0.0, -25.5),
 		Vector3(4.5, 0.0, -26.5),
 	]:
-		var f_clump := AssetFactory.spawn_ep3("custom/ep3_fern_clump.glb", rng.randf_range(0.9, 1.4))
+		var f_clump := AssetFactory.spawn_ep3("custom/ep3_fern_clump.glb", rng.randf_range(0.95, 1.35))
 		f_clump.position = fpos
 		f_clump.rotation_degrees.y = rng.randf_range(0.0, 360.0)
-		if sway_shader != null:
-			_apply_mat_recursive(f_clump, fern_mat)
 		add_child(f_clump)
 
 	# Wooden utility poles carrying forestry power cable from South Gate -> Generator Shed -> Menara 07!
@@ -256,8 +252,8 @@ func _build_roadside_warung() -> void:
 	wl.omni_range = 14.0
 	add_child(wl)
 
-	# Player's 4x4 Ranger Camper parked right outside the Warung facing North (-Z) ready to drive!
-	warung_truck_node = AssetFactory.spawn_ep3("custom/ep3_ranger_pickup.glb", 1.0)
+	# Player's detailed FanZero 4x4 Pickup (spare tire + red jerrycan!) parked outside Warung facing North (-Z)
+	warung_truck_node = AssetFactory.spawn_f2f("vehicles/fz_pickup.glb", 1.0)
 	warung_truck_node.position = Vector3(0.2, 0.0, 61.5)
 	warung_truck_node.rotation_degrees.y = 90.0
 	add_child(warung_truck_node)
@@ -312,8 +308,15 @@ func _build_gatehouse_south() -> void:
 		d_anim.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
 		d_anim.play("Idle")
 
-	# Player's 4x4 Forest Ranger Pickup / Camper RV parked along the clearing near Menara 07!
-	ranger_pickup = AssetFactory.spawn_ep3("custom/ep3_ranger_pickup.glb", 1.0)
+	# Park Ranger Pak Darman's 4x4 Mountain SUV (FanZero todoterreno!) parked beside Pos Gerbang Selatan!
+	var gate_suv := AssetFactory.spawn_f2f("vehicles/fz_suv.glb", 1.0)
+	gate_suv.position = Vector3(5.6, 0.0, 26.2)
+	gate_suv.rotation_degrees.y = -75.0
+	add_child(gate_suv)
+	AssetFactory.add_contact_shadow(gate_suv, 4.2, 2.2)
+
+	# Player's detailed FanZero 4x4 Pickup parked along the clearing near Menara 07!
+	ranger_pickup = AssetFactory.spawn_f2f("vehicles/fz_pickup.glb", 1.0)
 	ranger_pickup.position = Vector3(5.4, 0.0, 12.2)
 	ranger_pickup.rotation_degrees.y = -76.0
 	add_child(ranger_pickup)
@@ -342,10 +345,20 @@ func _build_generator_shed() -> void:
 			AssetFactory.make_box_collider(self, Vector3(0.14, 2.2, 0.14), Vector3(sx, 1.1, sz), beam_mat)
 	AssetFactory.make_box_collider(self, Vector3(2.9, 0.12, 2.7), Vector3(-6.8, 2.25, 6.5), roof_mat, false)
 
-	generator_node = AssetFactory.spawn_ep3("custom/ep3_generator.glb", 1.15)
+	generator_node = AssetFactory.spawn_f2f("props/ph_portable_generator.glb", 1.25)
 	generator_node.position = Vector3(-6.8, 0.14, 6.5)
 	generator_node.rotation_degrees.y = 90.0
 	add_child(generator_node)
+
+	var jerry := AssetFactory.spawn_f2f("props/ph_metal_jerrycan.glb", 1.1)
+	jerry.position = Vector3(-6.05, 0.14, 7.15)
+	jerry.rotation_degrees.y = -32.0
+	add_child(jerry)
+
+	var gen_fuse := AssetFactory.spawn_f2f("props/ph_power_box_01.glb", 0.95)
+	gen_fuse.position = Vector3(-7.90, 1.25, 6.5)
+	gen_fuse.rotation_degrees.y = 90.0
+	add_child(gen_fuse)
 
 	gen_light = OmniLight3D.new()
 	gen_light.position = Vector3(-6.4, 1.85, 6.5)
@@ -498,37 +511,72 @@ func _build_fire_lookout_tower() -> void:
 	camera_pickup_node.rotation_degrees.y = 40.0
 	add_child(camera_pickup_node)
 
-	var desk_lantern := AssetFactory.spawn_ep3("env/PRP_Lantern_Gas.glb", 0.22)
-	desk_lantern.position = Vector3(-1.78, 6.80, 0.58)
+	var desk_lantern := AssetFactory.spawn_f2f("props/ph_vintage_oil_lamp.glb", 1.0)
+	desk_lantern.position = Vector3(-1.78, 6.78, 0.58)
 	add_child(desk_lantern)
 
-	var books := AssetFactory.spawn_f2f("interior/od_books.glb", 0.9)
-	books.position = Vector3(-1.75, 6.78, -0.52)
-	add_child(books)
+	var vhf_radio := AssetFactory.spawn_f2f("props/ph_vintage_radio_transceiver.glb", 1.05)
+	vhf_radio.position = Vector3(-1.75, 6.78, -0.52)
+	vhf_radio.rotation_degrees.y = 85.0
+	add_child(vhf_radio)
 
-	var jars := AssetFactory.spawn_ep3("props/SM_PreserveJars_01.glb", 1.15)
-	jars.position = Vector3(-1.82, 6.78, 0.12)
-	add_child(jars)
+	var binocs := AssetFactory.spawn_f2f("props/ph_binoculars.glb", 1.25)
+	binocs.position = Vector3(-1.55, 6.78, 0.25)
+	binocs.rotation_degrees.y = -48.0
+	add_child(binocs)
 
-	# Wooden Ranger Bunk Bed (South-East corner — WITH UNDER-BED HIDING SPOT!)
-	var bed_frame := AssetFactory.make_ep3_material("I_wood_beam.png", Vector3.ONE, 0.85)
-	var mattress_mat := AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Mattress.jpg", Vector3.ONE, 0.90)
-	# Elevated legs (0.64m clearance underneath so hiding under bed looks realistic!)
-	for lx in [0.95, 2.05]:
-		for lz in [0.45, 2.10]:
-			AssetFactory.make_box_collider(self, Vector3(0.10, 0.68, 0.10), Vector3(lx, 6.34, lz), bed_frame)
-	AssetFactory.make_box_collider(self, Vector3(1.22, 0.26, 1.80), Vector3(1.50, 6.78, 1.28), mattress_mat)
-	AssetFactory.make_box_collider(self, Vector3(0.75, 0.14, 0.34), Vector3(1.50, 6.96, 1.92), AssetFactory.make_solid_material(Color(0.84, 0.82, 0.76), 0.9), false)
+	var cabin_alarm := AssetFactory.spawn_f2f("props/ph_alarm_clock_01.glb", 1.05)
+	cabin_alarm.position = Vector3(-1.62, 6.78, 0.82)
+	cabin_alarm.rotation_degrees.y = 70.0
+	add_child(cabin_alarm)
 
-	# Floor carpet + Wall Clock + Missing Poster
+	var cabin_cage := AssetFactory.spawn_f2f("props/ph_caged_hanging_light.glb", 1.0)
+	cabin_cage.position = Vector3(0.0, 8.38, 0.0)
+	add_child(cabin_cage)
+
+	var tower_shelf := AssetFactory.spawn_f2f("props/ph_wooden_bookshelf_worn.glb", 0.85)
+	tower_shelf.position = Vector3(-1.75, 6.0, 1.82)
+	tower_shelf.rotation_degrees.y = 180.0
+	add_child(tower_shelf)
+
+	# Real Sculpted Poly Haven CC0 Ranger Bunk Bed (South-East corner — elevated for UNDER-BED HIDING SPOT!)
+	var ph_tower_bed := AssetFactory.spawn_f2f("props/ph_vintage_day_bed.glb", 0.96)
+	ph_tower_bed.position = Vector3(1.50, 6.26, 1.28)
+	ph_tower_bed.rotation_degrees.y = 90.0
+	add_child(ph_tower_bed)
+	AssetFactory.make_box_collider(self, Vector3(1.22, 0.36, 1.80), Vector3(1.50, 6.78, 1.28), null, true, false)
+
+	# Floor carpet + Real Poly Haven Wall Clock
 	var rug := AssetFactory.spawn_f2f("interior/od_carpet.glb", 0.95)
 	rug.position = Vector3(0.0, 6.085, 0.0)
 	add_child(rug)
 
-	var clk := AssetFactory.spawn_f2f("interior/retro_clock.glb", 0.95)
+	var clk := AssetFactory.spawn_f2f("props/ph_wall_clock.glb", 1.0)
 	clk.position = Vector3(2.22, 7.92, -1.92)
-	clk.rotation_degrees.y = 180.0
+	clk.rotation_degrees.y = -90.0
 	add_child(clk)
+
+	var sw_tower := AssetFactory.spawn_f2f("props/f2f_light_switch.glb", 1.15)
+	sw_tower.position = Vector3(2.20, 7.28, -1.82)
+	sw_tower.rotation_degrees.y = -90.0
+	add_child(sw_tower)
+
+	var tower_cal := MeshInstance3D.new()
+	var tc_q := QuadMesh.new()
+	tc_q.size = Vector2(0.38, 0.50)
+	tower_cal.mesh = tc_q
+	tower_cal.position = Vector3(-2.20, 7.25, 1.05)
+	tower_cal.rotation_degrees.y = 90.0
+	tower_cal.material_override = AssetFactory.make_psx_texture_material("res://assets/textures/indo_calendar_2026.png", Vector3.ONE, 0.80)
+	add_child(tower_cal)
+
+	var tower_gallon := AssetFactory.spawn_f2f("props/ph_plastic_bottle_gallon.glb", 1.0)
+	tower_gallon.position = Vector3(1.88, 6.0, -1.85)
+	add_child(tower_gallon)
+	var tower_box := AssetFactory.spawn_f2f("props/ph_cardboard_box_01.glb", 0.92)
+	tower_box.position = Vector3(-0.85, 6.0, 1.85)
+	tower_box.rotation_degrees.y = 16.0
+	add_child(tower_box)
 
 	# Warm Overhead Cabin Light + Oil Lantern Glow
 	cabin_light = OmniLight3D.new()
@@ -645,11 +693,25 @@ func _build_abandoned_camp_north() -> void:
 	trap.position = Vector3(-1.9, 0.0, -17.5)
 	add_child(trap)
 
-	# Dropped Camper Journal beside campfire (Clue 2!)
+	# Dropped Camper Journal beside campfire (Clue 2!) + Authentic Abandoned Camping Clutter!
 	camp_logbook_node = AssetFactory.spawn_psx_detail("prop_logbook.glb", 1.25)
 	camp_logbook_node.position = Vector3(0.45, 0.04, -19.4)
 	camp_logbook_node.rotation_degrees.y = -28.0
 	add_child(camp_logbook_node)
+
+	for camp_cfg in [
+		["props/retro_sleepingbag.glb", Vector3(2.55, 0.0, -19.2), 25.0, 1.15],
+		["props/retro_cooker.glb", Vector3(0.35, 0.0, -21.5), -18.0, 1.1],
+		["props/retro_pan_a.glb", Vector3(0.35, 0.22, -21.5), 40.0, 1.0],
+		["props/retro_icebox.glb", Vector3(2.65, 0.0, -21.6), -45.0, 1.1],
+		["props/retro_bag.glb", Vector3(4.2, 0.0, -18.8), 62.0, 1.15],
+		["props/retro_thermalbottle.glb", Vector3(-0.35, 0.0, -19.2), 14.0, 1.1],
+		["props/ph_vintage_oil_lamp.glb", Vector3(2.1, 0.0, -20.5), 0.0, 1.05],
+	]:
+		var cp := AssetFactory.spawn_f2f(camp_cfg[0], float(camp_cfg[3]))
+		cp.position = camp_cfg[1]
+		cp.rotation_degrees.y = float(camp_cfg[2])
+		add_child(cp)
 
 
 func _build_ritual_clearing_north() -> void:
@@ -697,22 +759,24 @@ func _build_ritual_clearing_north() -> void:
 	ritual_fire_light.omni_range = 30.0
 	ritual_group.add_child(ritual_fire_light)
 
-	# 4 Rigged Robed Deer-Mask Cultists chanting around the blazing altar (note: glTF front is -Z!)
+	# 4 Mixamo-Rigged Robed Deer-Mask Cultists chanting around the blazing altar!
 	ritual_cultists.clear()
 	for cfg in [
-		[Vector3(-2.6, 0.0, 0.8), -110.0],
-		[Vector3(2.6, 0.0, 0.8), 110.0],
-		[Vector3(-1.9, 0.0, -1.6), -35.0],
-		[Vector3(1.9, 0.0, -1.6), 35.0],
+		[Vector3(-2.6, 0.0, 0.8), 70.0],
+		[Vector3(2.6, 0.0, 0.8), -70.0],
+		[Vector3(-1.9, 0.0, -1.6), 145.0],
+		[Vector3(1.9, 0.0, -1.6), -145.0],
 	]:
-		var cult := AssetFactory.spawn_ep3("custom/ep3_cultist_robed.glb", 1.08)
+		var cult := AssetFactory.spawn_ep3("custom/ep3_cultist_robed.glb", 1.05)
 		cult.position = cfg[0]
 		cult.rotation_degrees.y = float(cfg[1])
 		ritual_group.add_child(cult)
 		var ap := cult.find_child("AnimationPlayer", true, false) as AnimationPlayer
-		if ap != null and ap.has_animation("Chant"):
-			ap.get_animation("Chant").loop_mode = Animation.LOOP_LINEAR
-			ap.play("Chant")
+		if ap != null:
+			var aname := "Ritual" if ap.has_animation("Ritual") else ("Chant" if ap.has_animation("Chant") else "Idle")
+			if ap.has_animation(aname):
+				ap.get_animation(aname).loop_mode = Animation.LOOP_LINEAR
+				ap.play(aname)
 		ritual_cultists.append(cult)
 
 
@@ -740,13 +804,13 @@ func play_stalker_anim(anim_name: String) -> void:
 
 
 func snap_cultists_toward_tower() -> void:
-	# Spine-chilling moment right after the 35mm camera flash: all 4 cultists stop chanting & stare straight at Menara 07 (+Z)!
+	# Spine-chilling moment right after the 35mm camera flash: all 4 Mixamo cultists stop chanting & stare straight at Menara 07 (+Z)!
 	for c in ritual_cultists:
 		var ap := c.find_child("AnimationPlayer", true, false) as AnimationPlayer
 		if ap != null and ap.has_animation("Idle"):
 			ap.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
 			ap.play("Idle", 0.1)
-		c.rotation_degrees.y = 180.0
+		c.rotation_degrees.y = 0.0
 
 
 func set_tower_door_open(open: bool) -> void:

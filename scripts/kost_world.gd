@@ -30,6 +30,7 @@ var vent_window_node: Node3D
 var balcony_shadow_node: Node3D
 var wardrobe_node: Node3D
 var bed_node: Node3D
+var ceiling_fan_node: Node3D
 var moon_dir: DirectionalLight3D
 
 # Live 3D Peephole SubViewport camera looking down the creepy corridor
@@ -185,14 +186,15 @@ func _build_props() -> void:
 	var pillow_mat := AssetFactory.make_solid_material(Color(0.82, 0.80, 0.76), 0.92)
 	var metal_mat := AssetFactory.make_solid_material(Color(0.18, 0.20, 0.22), 0.35, 0.6)
 
-	# Single Bed with authentic PSX Mattress texture (left-north corner of Room 304 — Spot B Under Bed)
-	var mattress_mat := AssetFactory.make_psx_texture_material(AssetFactory.PSX_TEX_DIR + "Mattress.jpg", Vector3(1.0, 1.0, 1.0), 0.90)
-	bed_node = AssetFactory.make_box_collider(self, Vector3(1.15, 0.42, 2.05), Vector3(-2.32, 0.45, -1.25), mattress_mat)
-	AssetFactory.make_box_collider(self, Vector3(1.22, 0.82, 0.12), Vector3(-2.32, 0.41, -2.32), wood_mat, false)
-	AssetFactory.make_box_collider(self, Vector3(0.68, 0.15, 0.38), Vector3(-2.32, 0.72, -1.96), pillow_mat, false)
-	AssetFactory.add_contact_shadow(self, 1.45, 2.3, Vector3(-2.32, 0.0, -1.25))
+	# Real Sculpted Poly Haven CC0 Vintage Bed (left-north corner of Room 304 — Spot B Under Bed)
+	bed_node = AssetFactory.spawn_f2f("props/ph_vintage_day_bed.glb", 1.0)
+	bed_node.position = Vector3(-2.28, 0.08, -1.25)
+	bed_node.rotation_degrees.y = 90.0
+	add_child(bed_node)
+	AssetFactory.make_box_collider(self, Vector3(1.18, 0.72, 2.05), Vector3(-2.28, 0.44, -1.25), null, true, false)
+	AssetFactory.add_contact_shadow(self, 1.45, 2.3, Vector3(-2.28, 0.0, -1.25))
 
-	# Lived-In Floor Rug, Entrance Mat, Wall Clock & Filled Wooden Bookshelf + Retro TV!
+	# Lived-In Floor Rug, Entrance Mat, Photorealistic Wall Clock, Fuse Box, Cage Light & Bookshelf!
 	var carpet := AssetFactory.spawn_f2f("interior/od_carpet.glb", 1.1)
 	carpet.position = Vector3(-0.1, 0.095, 0.15)
 	add_child(carpet)
@@ -201,22 +203,92 @@ func _build_props() -> void:
 	mat_in.position = Vector3(1.15, 0.006, 2.05)
 	add_child(mat_in)
 
-	var clock := AssetFactory.spawn_f2f("interior/retro_clock.glb", 0.95)
+	var clock := AssetFactory.spawn_f2f("props/ph_wall_clock.glb", 1.0)
 	clock.position = Vector3(2.90, 1.98, -1.25)
-	clock.rotation_degrees.y = 180.0
+	clock.rotation_degrees.y = -90.0
 	add_child(clock)
 
-	# Wooden Wardrobe (left-south corner — Spot A Wardrobe) + Filled Overdue Bookshelf & CRT TV
+	var kost_fuse := AssetFactory.spawn_f2f("props/ph_power_box_01.glb", 0.92)
+	kost_fuse.position = Vector3(2.15, 1.50, 2.38)
+	kost_fuse.rotation_degrees.y = 180.0
+	add_child(kost_fuse)
+
+	var kost_cage := AssetFactory.spawn_f2f("props/ph_caged_hanging_light.glb", 1.0)
+	kost_cage.position = Vector3(0.0, 2.48, 0.0)
+	add_child(kost_cage)
+
+	# Rotating Ceiling Fan + Wall Switches + Indonesian 2026 Calendar + TATA TERTIB KOST Poster + Daily Clutter!
+	ceiling_fan_node = AssetFactory.spawn_f2f("props/ph_ceiling_fan.glb", 1.0)
+	ceiling_fan_node.position = Vector3(0.0, 2.86, -0.55)
+	add_child(ceiling_fan_node)
+
+	var sw_room := AssetFactory.spawn_f2f("props/f2f_light_switch.glb", 1.15)
+	sw_room.position = Vector3(0.32, 1.32, 2.40)
+	add_child(sw_room)
+	var sw_bath := AssetFactory.spawn_f2f("props/f2f_light_switch.glb", 1.15)
+	sw_bath.position = Vector3(2.90, 1.32, 0.25)
+	sw_bath.rotation_degrees.y = -90.0
+	add_child(sw_bath)
+
+	var kost_cal := MeshInstance3D.new()
+	var kc_q := QuadMesh.new()
+	kc_q.size = Vector2(0.40, 0.54)
+	kost_cal.mesh = kc_q
+	kost_cal.position = Vector3(2.89, 1.56, -0.55)
+	kost_cal.rotation_degrees.y = -90.0
+	kost_cal.material_override = AssetFactory.make_psx_texture_material("res://assets/textures/indo_calendar_2026.png", Vector3.ONE, 0.78)
+	add_child(kost_cal)
+
+	var kost_poster := MeshInstance3D.new()
+	var kp_q := QuadMesh.new()
+	kp_q.size = Vector2(0.44, 0.58)
+	kost_poster.mesh = kp_q
+	kost_poster.position = Vector3(-0.35, 1.62, 2.39)
+	kost_poster.rotation_degrees.y = 180.0
+	kost_poster.material_override = AssetFactory.make_psx_texture_material("res://assets/textures/kost_rules_poster.png", Vector3.ONE, 0.80)
+	add_child(kost_poster)
+
+	var kost_gallon := AssetFactory.spawn_f2f("props/ph_plastic_bottle_gallon.glb", 1.0)
+	kost_gallon.position = Vector3(2.42, 0.0, 1.98)
+	add_child(kost_gallon)
+	var kost_cleaner := AssetFactory.spawn_f2f("props/ph_all_purpose_cleaner.glb", 1.0)
+	kost_cleaner.position = Vector3(4.65, 0.0, 0.28)
+	add_child(kost_cleaner)
+	var kost_cbox := AssetFactory.spawn_f2f("props/ph_cardboard_box_01.glb", 0.95)
+	kost_cbox.position = Vector3(-1.45, 0.0, 2.02)
+	kost_cbox.rotation_degrees.y = -14.0
+	add_child(kost_cbox)
+
+	# Wooden Wardrobe (Spot A) + Real Poly Haven Drawer, Worn Bookshelf, CRT TV & Desk Clutter!
 	wardrobe_node = AssetFactory.make_box_collider(self, Vector3(0.76, 2.02, 1.15), Vector3(-2.48, 1.01, 1.48), AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.62))
 	AssetFactory.add_contact_shadow(self, 1.05, 1.45, Vector3(-2.48, 0.0, 1.48))
-	var shelf_prop := AssetFactory.spawn_f2f("interior/od_bookshelf.glb", 0.95)
-	shelf_prop.position = Vector3(-2.62, 0.0, 0.25)
-	shelf_prop.rotation_degrees.y = 90.0
-	add_child(shelf_prop)
-	var tv := AssetFactory.spawn_f2f("interior/retro_tv.glb", 0.9)
-	tv.position = Vector3(-2.62, 1.10, 0.25)
+	var drawer_k := AssetFactory.spawn_f2f("props/ph_vintage_wooden_drawer_01.glb", 0.86)
+	drawer_k.position = Vector3(-2.56, 0.0, 0.25)
+	drawer_k.rotation_degrees.y = 90.0
+	add_child(drawer_k)
+	var tv := AssetFactory.spawn_f2f("props/ph_television_02.glb", 0.92)
+	tv.position = Vector3(-2.54, 0.99, 0.25)
 	tv.rotation_degrees.y = 90.0
 	add_child(tv)
+	var desk_lamp_prop := AssetFactory.spawn_f2f("props/ph_desk_lamp_arm_01.glb", 1.0)
+	desk_lamp_prop.position = Vector3(2.62, 0.78, -1.72)
+	desk_lamp_prop.rotation_degrees.y = -125.0
+	add_child(desk_lamp_prop)
+	var kost_alarm := AssetFactory.spawn_f2f("props/ph_alarm_clock_01.glb", 1.05)
+	kost_alarm.position = Vector3(2.58, 0.78, -0.68)
+	kost_alarm.rotation_degrees.y = -75.0
+	add_child(kost_alarm)
+	var kost_kettle := AssetFactory.spawn_f2f("props/ph_vintage_electric_kettle.glb", 0.95)
+	kost_kettle.position = Vector3(2.55, 0.78, -1.52)
+	kost_kettle.rotation_degrees.y = -110.0
+	add_child(kost_kettle)
+	var kost_cigs := AssetFactory.spawn_f2f("props/ph_cigarette_pack.glb", 1.15)
+	kost_cigs.position = Vector3(2.35, 0.78, -0.78)
+	kost_cigs.rotation_degrees.y = 35.0
+	add_child(kost_cigs)
+	var kost_trash := AssetFactory.spawn_f2f("props/ph_trashbag.glb", 0.72)
+	kost_trash.position = Vector3(2.45, 0.0, -2.08)
+	add_child(kost_trash)
 
 	# Study Desk + Detailed Realistic Laptop (Word Thesis BAB IV + WhatsApp Web screen, NOT a white box!)
 	AssetFactory.make_box_collider(self, Vector3(0.75, 0.78, 1.45), Vector3(2.45, 0.39, -1.25), wood_mat)
@@ -411,7 +483,7 @@ func _build_props() -> void:
 	street_car.position = Vector3(-9.5, -3.2, -20.5)
 	street_car.rotation_degrees.y = 180.0
 	add_child(street_car)
-	var yard_moto := AssetFactory.spawn_psx_world("psx_scooter.glb", 1.0)
+	var yard_moto := AssetFactory.spawn_f2f("vehicles/vespa_scooter.glb", 1.0)
 	yard_moto.position = Vector3(-4.2, -3.2, -9.2)
 	yard_moto.rotation_degrees.y = -40.0
 	add_child(yard_moto)
@@ -604,4 +676,6 @@ func update_environment(delta: float, power_on: bool, flicker_active: bool, resc
 		if _flicker_timer <= 0.0:
 			_flicker_timer = randf_range(0.06, 0.25)
 			corridor_light_1.light_energy = 0.15 if randf() < 0.45 else 1.15
+	if ceiling_fan_node != null and power_on:
+		ceiling_fan_node.rotation.y += delta * 2.4
 	rescue_light.light_energy = 3.2 if rescue_active else 0.0

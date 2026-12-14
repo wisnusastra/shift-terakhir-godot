@@ -79,10 +79,13 @@ var doc_title: Label
 var doc_body: Label
 var doc_open := false
 
-# Title, Intro, Ending, Pause Overlays
+# Title, Intro, Loading, Ending, Pause Overlays
 var title_overlay: Control
 var intro_overlay: ColorRect
 var intro_label: Label
+var _intro_lock_timer := 0.0
+var loading_overlay: ColorRect
+var loading_label: Label
 var ending_overlay: ColorRect
 var ending_title: Label
 var ending_body: Label
@@ -171,6 +174,7 @@ func _ready() -> void:
 	_build_document_ui()
 	_build_title_screen()
 	_build_intro_screen()
+	_build_loading_screen()
 	_build_ending_screen()
 	_build_pause_screen()
 
@@ -806,28 +810,60 @@ func _build_intro_screen() -> void:
 	intro_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	intro_overlay.color = Color(0.015, 0.018, 0.022, 0.98)
 	intro_overlay.visible = false
+	# Tap or click ANYWHERE on the intro screen to continue (prevents stuck intro on iPhone!)
+	intro_overlay.gui_input.connect(func(ev: InputEvent):
+		if not intro_overlay.visible or _intro_lock_timer > 0.0:
+			return
+		if (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed) or (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed):
+			intro_skipped.emit()
+	)
 	add_child(intro_overlay)
 
 	intro_label = Label.new()
 	intro_label.anchor_left = 0.12
 	intro_label.anchor_right = 0.88
-	intro_label.anchor_top = 0.18
+	intro_label.anchor_top = 0.14
 	intro_label.anchor_bottom = 0.78
 	intro_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	intro_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	intro_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	intro_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	intro_label.add_theme_font_size_override("font_size", 20)
 	intro_label.add_theme_color_override("font_color", Color(0.94, 0.92, 0.84))
 	intro_overlay.add_child(intro_label)
 
-	var skip := _make_button("Lanjut [SPASI / TAP]", Color(0.12, 0.14, 0.16, 0.85), Color(0.4, 0.42, 0.4), 14)
+	var skip := _make_button("Lanjut [TAP LAYAR / SPASI]", Color(0.16, 0.20, 0.22, 0.92), Color(0.55, 0.58, 0.52), 15)
 	skip.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	skip.offset_left = -115
-	skip.offset_right = 115
-	skip.offset_top = -72
-	skip.offset_bottom = -30
-	skip.pressed.connect(func(): intro_skipped.emit())
+	skip.offset_left = -145
+	skip.offset_right = 145
+	skip.offset_top = -78
+	skip.offset_bottom = -28
+	skip.pressed.connect(func():
+		if _intro_lock_timer <= 0.0:
+			intro_skipped.emit()
+	)
 	intro_overlay.add_child(skip)
+
+
+func _build_loading_screen() -> void:
+	loading_overlay = ColorRect.new()
+	loading_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	loading_overlay.color = Color(0.012, 0.015, 0.020, 1.0)
+	loading_overlay.visible = false
+	add_child(loading_overlay)
+
+	loading_label = Label.new()
+	loading_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	loading_label.offset_left = -300
+	loading_label.offset_right = 300
+	loading_label.offset_top = -36
+	loading_label.offset_bottom = 36
+	loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	loading_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	loading_label.add_theme_font_size_override("font_size", 22)
+	loading_label.add_theme_color_override("font_color", Color(0.92, 0.90, 0.82))
+	loading_label.text = "● MEMUAT EPISODE..."
+	loading_overlay.add_child(loading_label)
 
 
 func _build_ending_screen() -> void:
@@ -924,8 +960,9 @@ func _build_pause_screen() -> void:
 	vb.add_child(touch_chk)
 
 	var mic_chk := CheckButton.new()
-	mic_chk.text = "Deteksi Mikrofon Asli (Saat Sembunyi)"
+	mic_chk.text = "Deteksi Mikrofon Asli (PC Desktop)"
 	mic_chk.button_pressed = false
+	mic_chk.visible = OS.get_name() != "iOS"
 	mic_chk.toggled.connect(func(v: bool):
 		mic_detection_toggled.emit(v)
 	)
@@ -942,7 +979,8 @@ func _build_pause_screen() -> void:
 
 func _sync_hud_state() -> void:
 	# Single source of truth preventing ANY overlap between HUD, subtitles, touch buttons, and modals!
-	var fullscreen_overlay := title_overlay.visible or intro_overlay.visible or ending_overlay.visible or cctv_open or peephole_open or doc_open
+	var load_vis := loading_overlay != null and loading_overlay.visible
+	var fullscreen_overlay := title_overlay.visible or intro_overlay.visible or load_vis or ending_overlay.visible or cctv_open or peephole_open or doc_open
 	var modal_open := fullscreen_overlay or pause_overlay.visible or phone_open or dialogue_open
 
 	top_left_hud.visible = not fullscreen_overlay and not pause_overlay.visible
@@ -1027,6 +1065,8 @@ func _refresh_phone_badge() -> void:
 
 
 func _process(delta: float) -> void:
+	if _intro_lock_timer > 0.0:
+		_intro_lock_timer = maxf(0.0, _intro_lock_timer - delta)
 	_glitch = maxf(0.0, _glitch - delta * 1.4)
 	vhs_mat.set_shader_parameter("glitch_intensity", _glitch)
 	vhs_mat.set_shader_parameter("danger_intensity", _danger)
@@ -1170,11 +1210,27 @@ func show_title(visible_flag: bool) -> void:
 func show_intro(text: String) -> void:
 	intro_overlay.visible = true
 	intro_label.text = text
+	_intro_lock_timer = 0.35
 	_sync_hud_state()
 
 
 func hide_intro() -> void:
 	intro_overlay.visible = false
+	_sync_hud_state()
+
+
+func show_loading(text := "● MEMUAT EPISODE...") -> void:
+	if loading_overlay != null:
+		loading_label.text = text
+		loading_overlay.visible = true
+	title_overlay.visible = false
+	intro_overlay.visible = false
+	_sync_hud_state()
+
+
+func hide_loading() -> void:
+	if loading_overlay != null:
+		loading_overlay.visible = false
 	_sync_hud_state()
 
 

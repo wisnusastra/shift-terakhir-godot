@@ -14,7 +14,9 @@ config/icon="res://icon.svg"
 [audio]
 
 buses/default_bus_layout="res://default_bus_layout.tres"
-driver/enable_input=true
+driver/enable_input=false
+driver/mix_rate.ios=48000
+driver/output_latency.ios=25
 
 [display]
 

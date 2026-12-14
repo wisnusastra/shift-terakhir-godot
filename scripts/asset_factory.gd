@@ -18,7 +18,20 @@ const MODEL_DIR := "res://assets/models/"
 
 static var _tex_cache: Dictionary = {}
 static var _mat_cache: Dictionary = {}
+static var _scene_cache: Dictionary = {}
+static var _filtered_mat_cache: Dictionary = {}
 static var _psx_char_mesh_cache: Dictionary = {}
+
+
+static func _load_scene_cached(full_path: String) -> PackedScene:
+	if _scene_cache.has(full_path):
+		return _scene_cache[full_path]
+	if not ResourceLoader.exists(full_path):
+		return null
+	var sc: PackedScene = load(full_path)
+	if sc != null:
+		_scene_cache[full_path] = sc
+	return sc
 
 
 static func load_tex(filename: String) -> Texture2D:
@@ -99,14 +112,12 @@ static func make_glass_material() -> StandardMaterial3D:
 
 
 static func spawn_ep3(rel_path: String, uniform_scale := 1.0) -> Node3D:
-	var full_path := EP3_DIR + rel_path
-	if ResourceLoader.exists(full_path):
-		var scene: PackedScene = load(full_path)
-		if scene != null:
-			var inst := scene.instantiate() as Node3D
-			if inst != null:
-				inst.scale = Vector3.ONE * uniform_scale
-				return inst
+	var sc := _load_scene_cached(EP3_DIR + rel_path)
+	if sc != null:
+		var inst := sc.instantiate() as Node3D
+		if inst != null:
+			inst.scale = Vector3.ONE * uniform_scale
+			return inst
 	return Node3D.new()
 
 
@@ -209,16 +220,20 @@ static func _apply_smooth_filter_recursive(root: Node) -> void:
 				for s in range(mi.mesh.get_surface_count()):
 					var m := mi.mesh.surface_get_material(s)
 					if m is StandardMaterial3D:
-						var dup := (m as StandardMaterial3D).duplicate() as StandardMaterial3D
-						dup.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-						dup.roughness = maxf(dup.roughness, 0.52)
-						mi.set_surface_override_material(s, dup)
+						var mid := m.get_instance_id()
+						var cached: StandardMaterial3D = _filtered_mat_cache.get(mid, null)
+						if cached == null:
+							cached = (m as StandardMaterial3D).duplicate() as StandardMaterial3D
+							cached.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+							cached.roughness = maxf(cached.roughness, 0.52)
+							_filtered_mat_cache[mid] = cached
+						mi.set_surface_override_material(s, cached)
 		for child in cur.get_children():
 			stack.append(child)
 
 
 static func spawn_f2f(subpath: String, uniform_scale := 1.0) -> Node3D:
-	var sc: PackedScene = load(F2F_DIR + subpath)
+	var sc := _load_scene_cached(F2F_DIR + subpath)
 	if sc == null:
 		return Node3D.new()
 	var root := sc.instantiate() as Node3D
@@ -228,7 +243,7 @@ static func spawn_f2f(subpath: String, uniform_scale := 1.0) -> Node3D:
 
 
 static func spawn_psx_rigged(filename: String) -> Node3D:
-	var sc: PackedScene = load(PSX_RIG_DIR + filename)
+	var sc := _load_scene_cached(PSX_RIG_DIR + filename)
 	if sc == null:
 		return Node3D.new()
 	var root := sc.instantiate() as Node3D
@@ -237,7 +252,7 @@ static func spawn_psx_rigged(filename: String) -> Node3D:
 
 
 static func spawn_psx_world(filename: String, uniform_scale := 1.0) -> Node3D:
-	var sc: PackedScene = load(PSX_WORLD_DIR + filename)
+	var sc := _load_scene_cached(PSX_WORLD_DIR + filename)
 	if sc == null:
 		return Node3D.new()
 	var root := sc.instantiate() as Node3D
@@ -247,7 +262,7 @@ static func spawn_psx_world(filename: String, uniform_scale := 1.0) -> Node3D:
 
 
 static func spawn_psx_detail(filename: String, uniform_scale := 1.0) -> Node3D:
-	var sc: PackedScene = load(PSX_DETAIL_DIR + filename)
+	var sc := _load_scene_cached(PSX_DETAIL_DIR + filename)
 	if sc == null:
 		return Node3D.new()
 	var root := sc.instantiate() as Node3D

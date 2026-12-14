@@ -140,10 +140,9 @@ func start_ambience(store_mode: bool, weather := "clear_night", start_zone := "i
 	if store_mode:
 		if not _amb_fridge.playing:
 			_amb_fridge.play()
-		if not _amb_radio.playing:
-			_amb_radio.play()
-		_amb_fridge.volume_db = -17.0
-		_amb_radio.volume_db = -24.0
+		_amb_fridge.volume_db = -22.5
+		# Keep synthesized radio static muted so audio stays crisp & noise-free!
+		_amb_radio.stop()
 	else:
 		_amb_fridge.stop()
 		_amb_radio.stop()
@@ -153,6 +152,18 @@ func start_ambience(store_mode: bool, weather := "clear_night", start_zone := "i
 	set_truck_engine(false)
 	_heartbeat_intensity = 0.0
 	_ambient_event_timer = randf_range(18.0, 28.0)
+
+
+func start_menu_music() -> void:
+	# Clean Title Menu audio: stop ALL store/weather/radio/fridge/forest loops so ZERO static/hiss plays on Menu!
+	_store_mode = false
+	_heartbeat_intensity = 0.0
+	_weather_targets = {"rain": -80.0, "crickets": -80.0, "wind": -80.0}
+	for lp in [_amb_rain, _amb_crickets, _amb_wind, _amb_fridge, _amb_radio, _amb_drone, _amb_siren, _amb_forest_dread, _amb_ritual_drone, _amb_campfire, _amb_generator, _amb_truck_engine]:
+		if lp != null:
+			lp.stop()
+			lp.volume_db = -80.0
+	set_music_theme("menu")
 
 
 func set_music_theme(theme: String) -> void:
@@ -378,7 +389,8 @@ func set_mic_detection_enabled(enabled: bool) -> void:
 		if _mic_player != null and _mic_player.playing:
 			_mic_player.stop()
 		return
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or OS.get_name() == "iOS":
+		_mic_enabled = false
 		return
 	if _mic_bus_idx == -1:
 		_mic_bus_idx = AudioServer.get_bus_index("MicMonitor")

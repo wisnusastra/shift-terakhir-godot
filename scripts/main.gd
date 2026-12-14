@@ -13,6 +13,7 @@ var ep3: Episode3Director
 
 var active_episode := 0  # 0 = Title cinematic, 1 = Ep1 Jaya Mart, 2 = Ep2 Kamar 304, 3 = Ep3 Menara Pantau 07
 var paused := false
+var _is_loading := false
 var _title_orbit := 0.0
 var _capture_mode := false
 var _capture_step := 0
@@ -30,11 +31,9 @@ func _ready() -> void:
 	add_child(player)
 	player.footstep_played.connect(_on_player_footstep)
 
-	# Build Episode 1 world immediately in CLEAR MOONLIT NIGHT behind the Title Screen + PSX Ambient Menu Music!
-	_mount_episode1()
-	store_world.set_weather("clear_night")
-	sound_mgr.start_ambience(true, "clear_night")
-	sound_mgr.set_music_theme("menu")
+	# Build lightweight Title backdrop (StoreWorld only, CCTV off, NO 4 Mixamo NPCs yet!) + clean Menu Music (ZERO static!)
+	_mount_title_backdrop()
+	sound_mgr.start_menu_music()
 
 	hud.episode_selected.connect(_start_episode)
 	hud.intro_skipped.connect(_on_intro_skipped)
@@ -77,12 +76,24 @@ func _ready() -> void:
 		_capture_mode = true
 		_capture_step = 0
 		_capture_timer = 0.6
+	elif "--stress-test" in OS.get_cmdline_user_args() or "--stress-test" in OS.get_cmdline_args():
+		call_deferred("_run_episode_stress_test")
 
 
-func _mount_episode1() -> void:
+func _mount_title_backdrop() -> void:
 	_clear_worlds()
 	store_world = StoreWorld.new()
 	add_child(store_world)
+	store_world.set_weather("clear_night")
+
+
+func _mount_episode1() -> void:
+	if store_world == null:
+		_clear_worlds()
+		store_world = StoreWorld.new()
+		add_child(store_world)
+	elif ep1 != null:
+		return
 	ep1 = Episode1Director.new()
 	add_child(ep1)
 	ep1.setup(store_world, player, hud, sound_mgr)
@@ -131,30 +142,67 @@ func _clear_worlds() -> void:
 
 
 func _start_episode(ep: int) -> void:
+	if _is_loading:
+		return
+	_is_loading = true
 	paused = false
 	hud.set_pause_visible(false)
 	hud.set_driving_hud(false)
 	hud.set_phone_button_label("HP" if ep != 3 else "RADIO")
+	player.controls_enabled = false
 	player.set_driving_mode(false)
 	player.set_camera_item_visible(false)
 	player.set_walkie_visible(false)
 	player.set_binoculars_zoom(false)
 	player.set_flashlight(false)
 	sound_mgr.set_music_theme("none")
-	active_episode = ep
+
+	var ep_names := {
+		1: "EPISODE 1 — RUMAH & JAYA MART 24 JAM",
+		2: "EPISODE 2 — KAMAR 304 KOST MELATI",
+		3: "EPISODE 3 — MENARA PANTAU 07: HUTAN LARANGAN",
+	}
+	hud.show_loading("● MEMUAT %s..." % ep_names.get(ep, "EPISODE"))
+	# Yield 1 frame so iOS paints the loading screen IMMEDIATELY (never looks frozen!)
+	await get_tree().process_frame
+
 	if ep == 1:
+		# Reuse StoreWorld if already present on Title backdrop, just attach Episode1Director lazily!
 		if store_world == null:
-			_mount_episode1()
+			_clear_worlds()
+			await get_tree().process_frame
+		_mount_episode1()
+		await get_tree().process_frame
+		active_episode = 1
+		hud.hide_loading()
 		ep1.start_episode()
 	elif ep == 2:
+		# Free StoreWorld completely across 2 frames BEFORE loading KostWorld (prevents iPhone OOM/freeze!)
+		_clear_worlds()
+		await get_tree().process_frame
+		await get_tree().process_frame
 		_mount_episode2()
+		await get_tree().process_frame
+		active_episode = 2
+		hud.hide_loading()
 		ep2.start_episode()
 	else:
+		# Free previous world completely across 2 frames BEFORE loading LookoutWorld!
+		_clear_worlds()
+		await get_tree().process_frame
+		await get_tree().process_frame
 		_mount_episode3()
+		await get_tree().process_frame
+		active_episode = 3
+		hud.hide_loading()
 		ep3.start_episode()
+	_is_loading = false
 
 
 func _return_to_title() -> void:
+	if _is_loading:
+		return
+	_is_loading = true
 	paused = false
 	active_episode = 0
 	player.controls_enabled = false
@@ -165,12 +213,35 @@ func _return_to_title() -> void:
 	player.set_flashlight(false)
 	hud.set_driving_hud(false)
 	hud.set_phone_button_label("HP")
+	hud.show_loading("● KEMBALI KE MENU UTAMA...")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_mount_episode1()
-	store_world.set_weather("clear_night")
+	await get_tree().process_frame
+	_clear_worlds()
+	await get_tree().process_frame
+	_mount_title_backdrop()
+	await get_tree().process_frame
+	hud.hide_loading()
 	hud.show_title(true)
-	sound_mgr.start_ambience(true, "clear_night")
-	sound_mgr.set_music_theme("menu")
+	sound_mgr.start_menu_music()
+	_is_loading = false
+
+
+func _run_episode_stress_test() -> void:
+	print("[STRESS_TEST] Starting automated Title -> Ep1 -> Ep2 -> Ep3 transition test...")
+	for ep in [1, 2, 3]:
+		var t0 := Time.get_ticks_msec()
+		await _start_episode(ep)
+		var t1 := Time.get_ticks_msec()
+		print("[STRESS_TEST] Episode %d loaded in %d ms | RAM=%.1f MB | intro_visible=%s" % [ep, t1 - t0, OS.get_static_memory_usage() / 1048576.0, str(hud.intro_overlay.visible)])
+		hud._intro_lock_timer = 0.0
+		_on_intro_skipped()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		print("[STRESS_TEST] Episode %d active gameplay | controls=%s | intro_visible=%s" % [ep, str(player.controls_enabled), str(hud.intro_overlay.visible)])
+		await _return_to_title()
+		print("[STRESS_TEST] Returned to Title cleanly | RAM=%.1f MB" % [OS.get_static_memory_usage() / 1048576.0])
+	print("[STRESS_TEST] ALL 3 EPISODES PASSED WITH ZERO HANGS!")
+	get_tree().quit(0)
 
 
 func _toggle_pause() -> void:
@@ -338,6 +409,7 @@ func _process_preview_capture(delta: float) -> void:
 		1:
 			_save_shot("shot1_title.png")
 			# Shot 2: Episode 1 Act 1 Afternoon HomeWorld (16:30 WIB DAYSKY.hdr, Coffee, Brass Key, Neighborhood!)
+			_mount_episode1()
 			ep1._mount_home_world()
 			hud.show_title(false)
 			hud.set_clock("16:30 WIB  |  RUMAH (SORE CERAH)")

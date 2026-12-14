@@ -774,7 +774,7 @@ func _build_cctv_cameras() -> void:
 	for cfg in configs:
 		var vp := SubViewport.new()
 		vp.size = Vector2i(320, 200)
-		vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+		vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		add_child(vp)
 		var cam := Camera3D.new()
 		cam.fov = 72.0
@@ -783,6 +783,12 @@ func _build_cctv_cameras() -> void:
 		cam.look_at(cfg[1], Vector3.UP)
 		cctv_viewports.append(vp)
 		cctv_textures.append(vp.get_texture())
+
+
+func set_cctv_active(active: bool) -> void:
+	for vp in cctv_viewports:
+		if vp != null:
+			vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
 
 
 func _setup_hiding_spots() -> void:

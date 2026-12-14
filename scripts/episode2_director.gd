@@ -341,6 +341,7 @@ func choose_phone_reply(idx: int) -> void:
 func close_peephole() -> void:
 	if not hud.peephole_open:
 		return
+	world.set_peephole_active(false)
 	hud.set_peephole_open(false)
 	player.controls_enabled = true
 	if not DisplayServer.is_touchscreen_available():
@@ -521,6 +522,7 @@ func trigger_interact() -> void:
 				if not DisplayServer.is_touchscreen_available():
 					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				sound.play_2d("sfx_vhs_static", -8.0)
+				world.set_peephole_active(true)
 				hud.set_peephole_open(true, world.peephole_texture, "Koridor lantai 2 kosong... lampu ujung terus berkedip pelan.")
 				return
 			if state == "ACT4_KNOCK_2":
@@ -533,6 +535,7 @@ func trigger_interact() -> void:
 				hud.trigger_jumpscare(0.95)
 				player.trigger_shake(0.65)
 				intruder.trigger_gesture("Knock", 1.3)
+				world.set_peephole_active(true)
 				hud.set_peephole_open(true, world.peephole_texture, "DIA BERDIRI TEPAT DI DEPAN PINTU MENATAP LURUS KE LUBANG INTIP!!")
 				return
 			if chain_locked:

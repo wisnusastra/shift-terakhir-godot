@@ -567,6 +567,7 @@ func choose_dialogue(idx: int) -> void:
 func close_cctv() -> void:
 	if not hud.cctv_open:
 		return
+	world.set_cctv_active(false)
 	hud.set_cctv_open(false, cam4_dead)
 	player.controls_enabled = true
 	if not DisplayServer.is_touchscreen_available():
@@ -822,6 +823,7 @@ func trigger_interact() -> void:
 			if not DisplayServer.is_touchscreen_available():
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 			sound.play_2d("sfx_interact_click", -3.0)
+			world.set_cctv_active(true)
 			hud.set_cctv_open(true, cam4_dead)
 			if state == "ACT4_CCTV_REVEAL" and not cam4_dead:
 				intruder.visible = true

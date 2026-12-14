@@ -591,7 +591,7 @@ func _build_lighting() -> void:
 func _build_peephole() -> void:
 	peephole_vp = SubViewport.new()
 	peephole_vp.size = Vector2i(360, 360)
-	peephole_vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	peephole_vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(peephole_vp)
 	peephole_cam = Camera3D.new()
 	peephole_cam.fov = 96.0  # Fisheye peephole wide angle!
@@ -599,6 +599,11 @@ func _build_peephole() -> void:
 	peephole_cam.global_position = Vector3(1.15, 1.56, 2.64)
 	peephole_cam.look_at(Vector3(1.15, 1.48, 4.6), Vector3.UP)
 	peephole_texture = peephole_vp.get_texture()
+
+
+func set_peephole_active(active: bool) -> void:
+	if peephole_vp != null:
+		peephole_vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS if active else SubViewport.UPDATE_DISABLED
 
 
 func _setup_hiding_spots() -> void:

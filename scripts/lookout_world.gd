@@ -20,6 +20,7 @@ var _door_angle := 0.0
 
 var ranger_darman: Node3D
 var ranger_pickup: Node3D
+var warung_truck_node: Node3D
 var generator_node: Node3D
 var fire_finder_node: Node3D
 var camera_pickup_node: Node3D
@@ -39,6 +40,7 @@ var _time_mode := "dusk"
 func _ready() -> void:
 	_build_environment()
 	_build_forest_terrain_and_woods()
+	_build_roadside_warung()
 	_build_gatehouse_south()
 	_build_generator_shed()
 	_build_fire_lookout_tower()
@@ -79,11 +81,11 @@ func _build_forest_terrain_and_woods() -> void:
 	var dirt_mat := AssetFactory.make_ep3_material("I_path_dirt.png", Vector3(2.4, 24.0, 1.0), 0.92)
 	var leaf_mat := AssetFactory.make_ep3_material("forestleaves.png", Vector3(6.0, 6.0, 1.0), 0.94)
 
-	# Large solid forest floor collider (x: -55..55, z: -55..42)
-	AssetFactory.make_box_collider(self, Vector3(115.0, 0.4, 108.0), Vector3(0.0, -0.20, -6.0), needle_mat, true, false)
+	# Large solid forest floor collider extending South to Roadside Warung Kopi Gunung (z=-55..78)
+	AssetFactory.make_box_collider(self, Vector3(115.0, 0.4, 142.0), Vector3(0.0, -0.20, 12.0), needle_mat, true, false)
 
-	# Main forest dirt road from South Gate (z=30) past Tower (z=0) to North Camp (z=-26)
-	AssetFactory.make_box_collider(self, Vector3(4.2, 0.03, 58.0), Vector3(0.0, 0.006, 2.0), dirt_mat, false)
+	# Main forest dirt road from Roadside Warung (z=70) -> South Gate (z=26) -> Tower (z=0) -> North Camp (z=-26)
+	AssetFactory.make_box_collider(self, Vector3(4.6, 0.03, 100.0), Vector3(0.0, 0.006, 22.0), dirt_mat, false)
 	# Side branch path to Generator Shed (x=-6.8, z=6.5)
 	AssetFactory.make_box_collider(self, Vector3(6.5, 0.03, 2.2), Vector3(-3.8, 0.008, 6.5), dirt_mat, false)
 	# Forest clearing patch around Tower base & Campfire
@@ -91,9 +93,9 @@ func _build_forest_terrain_and_woods() -> void:
 	AssetFactory.make_box_collider(self, Vector3(12.0, 0.02, 12.0), Vector3(1.5, 0.003, -21.0), leaf_mat, false)
 
 	# Invisible boundary perimeter so player stays inside playable forest corridor & clearings
-	AssetFactory.make_box_collider(self, Vector3(1.0, 6.0, 82.0), Vector3(-16.5, 3.0, -4.0), null, true, false)
-	AssetFactory.make_box_collider(self, Vector3(1.0, 6.0, 82.0), Vector3(16.5, 3.0, -4.0), null, true, false)
-	AssetFactory.make_box_collider(self, Vector3(36.0, 6.0, 1.0), Vector3(0.0, 3.0, 31.5), null, true, false)
+	AssetFactory.make_box_collider(self, Vector3(1.0, 6.0, 124.0), Vector3(-16.5, 3.0, 16.0), null, true, false)
+	AssetFactory.make_box_collider(self, Vector3(1.0, 6.0, 124.0), Vector3(16.5, 3.0, 16.0), null, true, false)
+	AssetFactory.make_box_collider(self, Vector3(36.0, 6.0, 1.0), Vector3(0.0, 3.0, 74.5), null, true, false)
 	AssetFactory.make_box_collider(self, Vector3(36.0, 6.0, 1.0), Vector3(0.0, 3.0, -39.0), null, true, false)
 
 	# DENSE ENCLOSED FOREST CANOPY (Imersa VEG_Pine_B, VEG_DeadTree_B, PSX pine trees, boulders, logs, bushes)
@@ -166,6 +168,45 @@ func _build_forest_terrain_and_woods() -> void:
 		bush.position = bpos
 		add_child(bush)
 
+	# LUSH BROADLEAF TREES + WIND-SWAYING TROPICAL FERNS lining the entire forestry highway & clearings!
+	var sway_shader := load("res://shaders/sway_foliage.gdshader") as Shader
+	var fern_mat := ShaderMaterial.new()
+	if sway_shader != null:
+		fern_mat.shader = sway_shader
+		fern_mat.set_shader_parameter("albedo_tint", Color(0.16, 0.34, 0.14, 1.0))
+		fern_mat.set_shader_parameter("wind_speed", 1.75)
+		fern_mat.set_shader_parameter("wind_strength", 0.075)
+
+	# Dense broadleaf + pine corridor flanking the playable South Driving Road (z = 30..68)!
+	for rz in [32.0, 37.0, 42.0, 47.0, 52.0, 57.0, 62.0, 68.0]:
+		for side in [-1.0, 1.0]:
+			if rz >= 59.0 and side < 0.0:
+				continue  # Keep Warung Kopi Gunung clearing open on West side!
+			var t_road := AssetFactory.spawn_ep3("custom/ep3_broadleaf_tree.glb" if int(rz) % 2 == 0 else "env/VEG_Pine_B.glb", rng.randf_range(0.95, 1.30))
+			t_road.position = Vector3(side * rng.randf_range(5.8, 9.5), 0.0, rz)
+			t_road.rotation_degrees.y = rng.randf_range(0.0, 360.0)
+			add_child(t_road)
+			var fern := AssetFactory.spawn_ep3("custom/ep3_fern_clump.glb", rng.randf_range(0.85, 1.35))
+			fern.position = Vector3(side * rng.randf_range(3.0, 4.4), 0.0, rz + rng.randf_range(-1.8, 1.8))
+			fern.rotation_degrees.y = rng.randf_range(0.0, 360.0)
+			if sway_shader != null:
+				_apply_mat_recursive(fern, fern_mat)
+			add_child(fern)
+
+	# Extra swaying tropical ferns around Menara 07, Generator Shed, and North Camp!
+	for fpos in [
+		Vector3(-4.0, 0.0, 10.5), Vector3(-4.4, 0.0, 2.5), Vector3(4.4, 0.0, 4.0),
+		Vector3(4.8, 0.0, -5.5), Vector3(-4.2, 0.0, -10.5), Vector3(3.8, 0.0, -15.5),
+		Vector3(-3.5, 0.0, -19.0), Vector3(5.6, 0.0, -22.5), Vector3(-4.5, 0.0, -25.5),
+		Vector3(4.5, 0.0, -26.5),
+	]:
+		var f_clump := AssetFactory.spawn_ep3("custom/ep3_fern_clump.glb", rng.randf_range(0.9, 1.4))
+		f_clump.position = fpos
+		f_clump.rotation_degrees.y = rng.randf_range(0.0, 360.0)
+		if sway_shader != null:
+			_apply_mat_recursive(f_clump, fern_mat)
+		add_child(f_clump)
+
 	# Wooden utility poles carrying forestry power cable from South Gate -> Generator Shed -> Menara 07!
 	var pole_pts := [Vector3(-4.8, 0.0, 25.0), Vector3(-5.6, 0.0, 15.5), Vector3(-6.8, 0.0, 7.2)]
 	for pp in pole_pts:
@@ -175,6 +216,52 @@ func _build_forest_terrain_and_woods() -> void:
 	for i in range(pole_pts.size() - 1):
 		AssetFactory.add_power_wire(self, pole_pts[i] + Vector3(0, 6.2, 0), pole_pts[i + 1] + Vector3(0, 6.2, 0), 0.42)
 	AssetFactory.add_power_wire(self, Vector3(-6.8, 6.0, 7.2), Vector3(-2.3, 6.8, 2.3), 0.35)
+
+
+func _apply_mat_recursive(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = mat
+	for c in node.get_children():
+		_apply_mat_recursive(c, mat)
+
+
+func _build_roadside_warung() -> void:
+	# Cozy Fears-to-Fathom roadside "WARUNG KOPI GUNUNG" stop before driving into Hutan Larangan! (z = 64)
+	var wall_mat := AssetFactory.make_ep3_material("I_wood_board_batten.png", Vector3(2.4, 1.2, 1.0), 0.88)
+	var roof_mat := AssetFactory.make_f2f_material("corrugated_metal.png", Vector3(3.0, 2.0, 1.0), 0.72, 0.30)
+	var beam_mat := AssetFactory.make_ep3_material("I_wood_beam.png", Vector3(1.0, 2.0, 1.0), 0.88)
+	var wood_cnt := AssetFactory.make_ep3_material("I_wood_interior.png", Vector3(2.0, 1.0, 1.0), 0.82)
+
+	# Warung building & warm open-front serving counter at West shoulder (x = -5.6, z = 64.5)
+	AssetFactory.make_box_collider(self, Vector3(4.4, 2.8, 5.2), Vector3(-6.2, 1.4, 64.5), wall_mat)
+	AssetFactory.make_box_collider(self, Vector3(6.4, 0.16, 6.2), Vector3(-5.2, 2.88, 64.5), roof_mat, false)
+	for pz in [61.8, 67.2]:
+		AssetFactory.make_box_collider(self, Vector3(0.14, 2.8, 0.14), Vector3(-2.4, 1.4, pz), beam_mat)
+	# Serving counter + hot coffee mug + wooden stools + warm lantern + missing poster
+	AssetFactory.make_box_collider(self, Vector3(0.75, 0.96, 3.6), Vector3(-3.55, 0.48, 64.5), wood_cnt)
+	var mug := AssetFactory.spawn_psx_detail("prop_coffee_mug.glb", 1.3)
+	mug.position = Vector3(-3.35, 0.97, 64.2)
+	add_child(mug)
+	var poster := AssetFactory.spawn_ep3("env/PRP_Poster_Missing.glb", 0.45)
+	poster.position = Vector3(-3.98, 1.65, 66.2)
+	poster.rotation_degrees.y = 90.0
+	add_child(poster)
+	var w_lantern := AssetFactory.spawn_ep3("env/PRP_Lantern_Gas.glb", 0.25)
+	w_lantern.position = Vector3(-3.35, 1.00, 65.3)
+	add_child(w_lantern)
+	var wl := OmniLight3D.new()
+	wl.position = Vector3(-2.8, 2.35, 64.5)
+	wl.light_color = Color(1.0, 0.78, 0.42)
+	wl.light_energy = 3.2
+	wl.omni_range = 14.0
+	add_child(wl)
+
+	# Player's 4x4 Ranger Camper parked right outside the Warung facing North (-Z) ready to drive!
+	warung_truck_node = AssetFactory.spawn_ep3("custom/ep3_ranger_pickup.glb", 1.0)
+	warung_truck_node.position = Vector3(0.2, 0.0, 61.5)
+	warung_truck_node.rotation_degrees.y = 90.0
+	add_child(warung_truck_node)
+	AssetFactory.add_contact_shadow(warung_truck_node, 4.9, 2.2)
 
 
 func _build_gatehouse_south() -> void:

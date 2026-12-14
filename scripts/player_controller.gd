@@ -10,9 +10,13 @@ var phone_viewmodel: Node3D
 var phone_light: OmniLight3D
 var box_viewmodel: MeshInstance3D
 var camera_viewmodel: Node3D
+var cockpit_viewmodel: Node3D
 var flashlight_spot: SpotLight3D
 var flash_strobe: OmniLight3D
 var _flash_timer := 0.0
+var driving_mode := false
+var drive_speed := 0.0
+var _drive_steer := 0.0
 
 var controls_enabled := false
 var sensitivity := 1.0
@@ -110,6 +114,14 @@ func _ready() -> void:
 	camera_viewmodel.visible = false
 	viewmodel_root.add_child(camera_viewmodel)
 
+	cockpit_viewmodel = AssetFactory.spawn_ep3("custom/ep3_steering_cockpit.glb", 1.0)
+	cockpit_viewmodel.position = Vector3(0.0, -0.05, 0.0)
+	var af := cockpit_viewmodel.find_child("AirFreshener", true, false)
+	if af != null:
+		af.visible = false
+	cockpit_viewmodel.visible = false
+	head_pivot.add_child(cockpit_viewmodel)
+
 	flashlight_spot = SpotLight3D.new()
 	flashlight_spot.light_color = Color(1.0, 0.94, 0.80)
 	flashlight_spot.light_energy = 0.0
@@ -155,6 +167,31 @@ func set_box_visible(on: bool) -> void:
 func set_camera_item_visible(on: bool) -> void:
 	if camera_viewmodel != null:
 		camera_viewmodel.visible = on
+
+
+func set_driving_mode(on: bool) -> void:
+	driving_mode = on
+	drive_speed = 0.0
+	_drive_steer = 0.0
+	if cockpit_viewmodel != null:
+		cockpit_viewmodel.visible = on
+	if on:
+		is_crouching = false
+		_eye_height = 1.48
+		if cockpit_viewmodel != null:
+			cockpit_viewmodel.position = Vector3(0.0, -0.12, -0.10)
+		set_flashlight(true, 8.5)
+		if flashlight_spot != null:
+			flashlight_spot.position = Vector3(0.0, -0.35, -2.25)
+			flashlight_spot.spot_range = 46.0
+			flashlight_spot.spot_angle = 46.0
+	else:
+		_eye_height = 1.62
+		set_flashlight(false)
+		if flashlight_spot != null:
+			flashlight_spot.position = Vector3(0.08, -0.06, -0.12)
+			flashlight_spot.spot_range = 28.0
+			flashlight_spot.spot_angle = 36.0
 
 
 func set_flashlight(on: bool, energy := 4.4) -> void:
@@ -289,6 +326,31 @@ func _physics_process(delta: float) -> void:
 
 	if not controls_enabled:
 		velocity = velocity.lerp(Vector3.ZERO, minf(1.0, delta * 10.0))
+		_sync_camera(delta)
+		return
+
+	# Playable First-Person 4x4 Ranger Driving Mode (Episode 3 intro highway!)
+	if driving_mode:
+		var throttle := -(Input.get_axis("move_forward", "move_back") + virtual_move.y)
+		var steer_in := Input.get_axis("move_left", "move_right") + virtual_move.x
+		var target_spd := clampf(throttle, -0.35, 1.0) * 9.5
+		drive_speed = lerpf(drive_speed, target_spd, minf(1.0, delta * 3.2))
+		_drive_steer = lerpf(_drive_steer, clampf(steer_in, -1.0, 1.0), minf(1.0, delta * 6.0))
+		if absf(drive_speed) > 0.2:
+			yaw -= _drive_steer * delta * 0.75 * signf(drive_speed)
+			yaw = clampf(yaw, -0.45, 0.45)
+		var drv_fwd := Vector3(-sin(yaw), 0.0, -cos(yaw))
+		velocity.x = drv_fwd.x * drive_speed
+		velocity.z = drv_fwd.z * drive_speed
+		velocity.y = -0.35 if is_on_floor() else maxf(-18.0, velocity.y - 22.0 * delta)
+		move_and_slide()
+		# Keep truck cleanly within forest road shoulders
+		global_position.x = clampf(global_position.x, -2.4, 2.4)
+		# Subtle bumpy gravel suspension & steering cockpit visual response
+		_eye_height = 1.48 + sin(_idle_phase * (7.0 + absf(drive_speed) * 1.6)) * 0.014 * minf(1.0, absf(drive_speed) / 4.0)
+		if cockpit_viewmodel != null:
+			cockpit_viewmodel.rotation.y = _smooth_yaw
+			cockpit_viewmodel.rotation.z = -_drive_steer * 0.045
 		_sync_camera(delta)
 		return
 

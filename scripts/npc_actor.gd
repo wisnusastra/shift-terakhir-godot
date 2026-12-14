@@ -11,6 +11,49 @@ var _current_anim := ""
 var _step_timer := 0.0
 var _wet_steps := false
 var _use_sneak := false
+var _path_queue: Array[Vector3] = []
+var _gesture_timer := 0.0
+var _gesture_name := ""
+
+
+func set_path(points: Array) -> void:
+	_path_queue.clear()
+	for p in points:
+		_path_queue.append(p)
+
+
+func follow_path(speed: float, delta: float, sound_mgr: SoundManager = null, step_parent: Node3D = null) -> bool:
+	if _path_queue.is_empty():
+		play_anim("Idle", 0.25)
+		return true
+	var next_pt: Vector3 = _path_queue[0]
+	if move_towards(next_pt, speed, delta, sound_mgr, step_parent):
+		_path_queue.pop_front()
+		if _path_queue.is_empty():
+			return true
+	return false
+
+
+func trigger_gesture(gname: String, duration := 1.1) -> void:
+	_gesture_name = gname
+	_gesture_timer = duration
+	if anim_player != null and anim_player.has_animation(gname):
+		play_anim(gname, 0.12)
+
+
+func _process(delta: float) -> void:
+	if _gesture_timer > 0.0 and model_root != null:
+		_gesture_timer = maxf(0.0, _gesture_timer - delta)
+		var pulse := sin(_gesture_timer * 18.0)
+		if _gesture_name == "Knock":
+			model_root.rotation.x = 0.08 + pulse * 0.07
+		elif _gesture_name == "Startle":
+			model_root.rotation.x = -0.10 * (_gesture_timer / 1.0)
+		elif _gesture_name == "CaughtReach":
+			model_root.rotation.x = 0.16
+		if _gesture_timer <= 0.0:
+			model_root.rotation.x = 0.0
+			_gesture_name = ""
 
 
 func setup(model_id: String, face_tex := "", jacket_tex := "", has_flashlight := false, wet_steps := false) -> void:

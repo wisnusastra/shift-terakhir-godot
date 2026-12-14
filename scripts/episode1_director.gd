@@ -84,13 +84,16 @@ var _jumpscare_timer := 0.0
 var _caught_reason := ""
 
 const PATROL_POINTS := [
-	{"pos": Vector3(1.8, 0.0, 4.2), "pause": 1.8, "look": Vector3(-2.5, 1.0, 4.7)},
-	{"pos": Vector3(-1.8, 0.0, 4.1), "pause": 2.1, "look": Vector3(-4.2, 1.1, 4.8)},
-	{"pos": Vector3(0.0, 0.0, 1.9), "pause": 1.6, "look": Vector3(1.4, 1.0, 1.5)},
-	{"pos": Vector3(1.5, 0.0, 0.5), "pause": 2.6, "look": Vector3(1.5, 0.9, 1.7)},
-	{"pos": Vector3(-0.9, 0.0, -2.3), "pause": 3.5, "look": Vector3(-3.2, 0.8, -2.4)},
-	{"pos": Vector3(1.8, 0.0, -4.1), "pause": 2.4, "look": Vector3(0.0, 1.0, -5.8)},
-	{"pos": Vector3(-0.8, 0.0, 0.4), "pause": 2.2, "look": Vector3(-3.0, 0.9, -2.4)},
+	{"pos": Vector3(1.8, 0.0, 4.2), "pause": 1.6, "look": Vector3(-2.5, 1.0, 4.7)},
+	{"pos": Vector3(-1.4, 0.0, 3.8), "pause": 1.9, "look": Vector3(-4.2, 1.1, 4.8)},
+	{"pos": Vector3(0.0, 0.0, 3.2), "pause": 0.25, "look": Vector3(0.0, 1.0, 1.0)},
+	{"pos": Vector3(0.0, 0.0, 1.4), "pause": 1.4, "look": Vector3(1.4, 1.0, 1.5)},
+	{"pos": Vector3(1.5, 0.0, 0.5), "pause": 2.3, "look": Vector3(1.5, 0.9, 1.7)},
+	{"pos": Vector3(0.0, 0.0, -2.3), "pause": 0.25, "look": Vector3(-2.8, 0.9, -2.4)},
+	{"pos": Vector3(-0.9, 0.0, -2.3), "pause": 3.2, "look": Vector3(-3.2, 0.8, -2.4)},
+	{"pos": Vector3(0.0, 0.0, -3.9), "pause": 1.8, "look": Vector3(0.0, 1.0, -5.8)},
+	{"pos": Vector3(0.0, 0.0, 1.4), "pause": 0.25, "look": Vector3(0.0, 1.0, 3.5)},
+	{"pos": Vector3(0.0, 0.0, 3.3), "pause": 0.25, "look": Vector3(1.8, 1.0, 4.2)},
 ]
 
 
@@ -365,6 +368,7 @@ func _begin_midnight_act2() -> void:
 	world.set_time_of_day("night")
 	world.set_weather("clear_night")
 	sound.start_ambience(true, "clear_night", "indoor")
+	sound.set_music_theme("ep1")
 	player.set_spawn(Vector3(-3.35, 0.0, -2.55), -PI * 0.5, -0.04)
 	player.controls_enabled = true
 	if not DisplayServer.is_touchscreen_available():
@@ -451,6 +455,7 @@ func choose_phone_reply(idx: int) -> void:
 		evidence_count += 1
 		hud.show_subtitle("Info motor & bukti sudah dikirim ke Rian! Sekarang kunci pintu depan dan cek Monitor CCTV!", 5.0)
 		_push_chat("them", "GILA DIK!! Itu ciri pelaku cabang Timur!! Aku langsung telpon kantor polisi sektor! KUNCI PINTU DEPAN & CEK CCTV SEKARANG!!")
+		sound.play_vo("vo_rian_warn", -0.5)
 	elif _reply_context == "act4_warning":
 		hud.show_subtitle("Cek Monitor CCTV di meja kasir sekarang juga!", 4.2)
 	_reply_context = ""
@@ -459,7 +464,7 @@ func choose_phone_reply(idx: int) -> void:
 func choose_dialogue(idx: int) -> void:
 	sound.play_2d("sfx_phone_sent", -4.0)
 
-	# Multi-step rich Fears-to-Fathom dialogues!
+	# Multi-step rich Fears-to-Fathom dialogues — NPC NEVER leaves until final closing line is acknowledged!
 	if state == "ACT1_RIAN_DIALOGUE":
 		if dialogue_step == 0:
 			dialogue_step = 1
@@ -468,6 +473,13 @@ func choose_dialogue(idx: int) -> void:
 				"Oh iya Dik, pintu besi belakang agak macet jadi kuganjel pakai ember cat di gudang. Nanti kalau udah jam 12 ke atas, baca Buku Log merah ya — ada info dari cabang Timur.",
 				["Siap Yan, nanti aku cek semuanya. Hati-hati di jalan!", "Emang ada apa di cabang Timur Yan?"]
 			)
+		elif dialogue_step == 1:
+			dialogue_step = 2
+			hud.show_dialogue(
+				"Rian (Shift Sore)",
+				"Nanti kebaca lengkap kok di Buku Log merah. Makasih banyak ya Dik udah mau gantiin! Aku pamit duluan ke rumah sakit ya!",
+				["Hati-hati di jalan, Yan!"]
+			)
 		else:
 			dialogue_step = 0
 			hud.hide_dialogue()
@@ -475,10 +487,10 @@ func choose_dialogue(idx: int) -> void:
 			if not DisplayServer.is_touchscreen_available():
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 			state = "ACT1_RIAN_LEAVE"
+			rian.set_path([Vector3(0.0, 0.0, -3.5), Vector3(0.0, 0.0, -6.2), Vector3(0.0, 0.0, -10.0)])
 			world.set_door_open("front", true)
 			sound.play_3d(world, Vector3(0.0, 2.4, -5.8), "sfx_door_chime", -1.5)
-			hud.show_subtitle("Rian: \"Nanti kebaca kok di Buku Log. Makasih banyak ya Dik! Aku duluan!\"", 4.5)
-			hud.set_objective("Rian sedang pulang... tunggu sebentar sebelum shift malam dimulai.")
+			hud.set_objective("Rian sedang keluar toko... tunggu sebentar sebelum shift malam dimulai.")
 		return
 
 	if state == "ACT1_HENDRA_TALK":
@@ -489,12 +501,17 @@ func choose_dialogue(idx: int) -> void:
 			else:
 				hud.show_dialogue("Mas Hendra (Driver Ojol)", "Sama-sama Mas. Cuma mau ingetin aja, tadi di perempatan gelap ada motor matic hitam parkir matiin lampu. Hati-hati ya jaga sendirian.", ["Motor matic hitam? Plat nomornya kelihatan nggak Mas?", "Siap Mas, saya kunci pintu jam 2 nanti."])
 			return
+		elif dialogue_step == 1:
+			dialogue_step = 2
+			hud.show_dialogue("Mas Hendra (Driver Ojol)", "Katanya pelakunya pura-pura belanja terus ngecek pintu belakang. Hati-hati ya Mas, saya lanjut narik dulu.", ["Siap Mas Hendra, hati-hati di jalan!"])
+			return
+		dialogue_step = 0
 		hud.hide_dialogue()
 		if not DisplayServer.is_touchscreen_available():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		player.controls_enabled = true
-		hud.show_subtitle("Mas Hendra: \"Katanya pelakunya pura-pura belanja terus ngecek pintu belakang. Hati-hati ya Mas.\"", 5.0)
 		state = "ACT1_HENDRA_EXIT"
+		hendra.set_path([Vector3(0.0, 0.0, -3.5), Vector3(0.0, 0.0, -6.2), Vector3(0.0, 0.0, -10.0)])
 		world.counter_item_1.visible = false
 		world.counter_item_2.visible = false
 		world.set_door_open("front", true)
@@ -505,16 +522,21 @@ func choose_dialogue(idx: int) -> void:
 			dialogue_step = 1
 			hud.show_dialogue("Mbak Sari (Perawat Shift Malam)", "Tangan saya sampai gemeteran Mas... waktu saya belok ke sini, motor hitam itu ikut berhenti di seberang jalan, tapi pengendaranya nggak turun. Cuma ngeliatin toko ini.", ["Tenang Mbak, tunggu sebentar di dalam dulu sambil saya cek luar.", "Mbak langsung jalan cepat ke arah pos satpam kompleks ya, hati-hati."])
 			return
+		elif dialogue_step == 1:
+			dialogue_step = 2
+			if idx == 0:
+				evidence_count += 1
+				hud.show_dialogue("Mbak Sari (Perawat Shift Malam)", "Makasih banyak Mas... katanya di kantor gudang ada berkas foto CCTV dari cabang Timur. Coba Mas cek deh! Saya langsung jalan ke pos satpam sekarang.", ["Baik Mbak, langsung saya cek berkasnya."])
+			else:
+				hud.show_dialogue("Mbak Sari (Perawat Shift Malam)", "Iya Mas saya langsung jalan cepat pulang. Mas jangan lupa cek berkas peringatan di kantor gudang ya!", ["Siap Mbak, hati-hati di jalan!"])
+			return
+		dialogue_step = 0
 		hud.hide_dialogue()
 		if not DisplayServer.is_touchscreen_available():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		player.controls_enabled = true
-		if idx == 0:
-			evidence_count += 1
-			hud.show_subtitle("Mbak Sari: \"Makasih Mas... katanya di kantor gudang ada berkas foto CCTV dari cabang Timur. Coba Mas cek deh!\"", 5.2)
-		else:
-			hud.show_subtitle("Mbak Sari: \"Iya Mas saya langsung pulang. Mas jangan lupa cek berkas peringatan di kantor gudang ya!\"", 5.0)
 		state = "ACT2_SARI_EXIT"
+		sari.set_path([Vector3(0.0, 0.0, -3.5), Vector3(0.0, 0.0, -6.2), Vector3(0.0, 0.0, -10.0)])
 		world.counter_item_1.visible = false
 		world.set_door_open("front", true)
 		return
@@ -525,18 +547,21 @@ func choose_dialogue(idx: int) -> void:
 			hud.trigger_glitch(0.25)
 			hud.show_dialogue("Pria Berjaket Gelap", "Sepi ya malam ini... mulai gerimis juga. Kamera CCTV di belakang sana masih nyala nggak Mas? Saya boleh numpang ke toilet gudang belakang sebentar?", ["Maaf Pak, area belakang khusus karyawan dan CCTV 24 jam aktif.", "Toiletnya lagi rusak Pak, di depan 300 meter ada pom bensin."])
 			return
+		elif dialogue_step == 1:
+			dialogue_step = 2
+			var closing := "...24 jam aktif ya. Menarik. Ya udah, nggak jadi beli." if idx == 0 else "...Rusak ya. Padahal saya lihat pintunya nggak dikunci tadi. Nggak jadi beli."
+			hud.show_dialogue("Pria Berjaket Gelap", closing, ["..."])
+			return
+		dialogue_step = 0
 		hud.hide_dialogue()
 		if not DisplayServer.is_touchscreen_available():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		player.controls_enabled = true
-		if idx == 0:
-			hud.show_subtitle("Pria Berjaket: \"...24 jam aktif ya. Menarik. Ya udah, nggak jadi beli.\"", 4.8)
-		else:
-			hud.show_subtitle("Pria Berjaket: \"...Rusak ya. Padahal saya lihat pintunya nggak dikunci tadi. Nggak jadi beli.\"", 5.0)
 		intruder.play_anim("LookAround", 0.2)
+		intruder.set_path([Vector3(0.0, 0.0, -3.6), Vector3(0.0, 0.0, -7.8), Vector3(-2.6, 0.0, -7.8)])
 		state = "ACT3_INTRUDER_STARE"
 		world.set_door_open("front", true)
-		_stage_timer = 0.8
+		_stage_timer = 0.6
 
 
 func close_cctv() -> void:
@@ -647,8 +672,12 @@ func trigger_interact() -> void:
 		"rear_door_check":
 			inspected_rear_door = true
 			_set_int("rear_door_check", false)
-			sound.play_2d("sfx_interact_click", -3.0)
-			hud.show_subtitle("Benar saja... gerendelnya patah, cuma diganjel ember cat. Di kusen bawah ada bekas goresan besi baru!", 5.0)
+			# Sudden backroom steel door bang jumpscare!
+			sound.play_2d("sfx_window_bang", 0.5, 0.03, "Horror")
+			sound.play_2d("sfx_horror_sting", -3.0, 0.03, "Horror")
+			hud.trigger_jumpscare(0.70)
+			player.trigger_shake(0.55)
+			hud.show_subtitle("BRAK!! Ada yang menggedor pintu besi belakang dari luar?! Gerendelnya patah, cuma diganjel ember cat!", 5.4)
 			if holding_box:
 				hud.set_objective("Bawa kardus air mineral ke depan Kulkas Minuman Kaca.")
 
@@ -803,10 +832,11 @@ func trigger_interact() -> void:
 				get_tree().create_timer(2.8).timeout.connect(func():
 					if state == "ACT4_CCTV_REVEAL" and not cam4_dead:
 						cam4_dead = true
-						hud.trigger_glitch(0.95)
+						hud.trigger_jumpscare(0.90)
+						sound.play_2d("sfx_jumpscare_slam", 0.5, 0.0, "Horror")
 						sound.play_2d("sfx_vhs_static", -1.0)
 						hud.set_cctv_open(true, true)
-						hud.show_subtitle("CAM 04 MATI (NO SIGNAL)!! Tutup monitor sekarang!", 4.2)
+						hud.show_subtitle("CAM 04 MATI (NO SIGNAL)!! Dia baru saja merusak kamera belakang — tutup monitor sekarang!", 4.4)
 				)
 
 
@@ -814,6 +844,7 @@ func _spawn_hendra() -> void:
 	state = "ACT1_HENDRA_ENTER"
 	hendra.visible = true
 	hendra.global_position = Vector3(0.0, 0.0, -9.2)
+	hendra.set_path([Vector3(0.0, 0.0, -6.2), Vector3(0.0, 0.0, -3.5), Vector3(-1.3, 0.0, -2.55)])
 	world.set_door_open("front", true)
 	sound.play_3d(world, Vector3(0.0, 2.4, -5.8), "sfx_door_chime", -1.0)
 	hud.set_objective("Kembali ke Meja Kasir untuk melayani Mas Hendra.")
@@ -823,6 +854,7 @@ func _spawn_sari() -> void:
 	state = "ACT2_SARI_ENTER"
 	sari.visible = true
 	sari.global_position = Vector3(0.0, 0.0, -9.2)
+	sari.set_path([Vector3(0.0, 0.0, -6.2), Vector3(0.0, 0.0, -3.5), Vector3(-1.3, 0.0, -2.55)])
 	world.set_door_open("front", true)
 	sound.play_3d(world, Vector3(0.0, 2.4, -5.8), "sfx_door_chime", -1.0)
 	hud.set_objective("Masuk kembali ke toko dan layani Mbak Sari di Meja Kasir.")
@@ -843,7 +875,8 @@ func _spawn_intruder_visit() -> void:
 	world.scooter_node.visible = true
 	intruder.visible = true
 	intruder.set_flashlight_on(false)
-	intruder.global_position = Vector3(0.4, 0.0, -9.5)
+	intruder.global_position = Vector3(0.0, 0.0, -9.5)
+	intruder.set_path([Vector3(0.0, 0.0, -6.2), Vector3(0.0, 0.0, -3.5), Vector3(-1.35, 0.0, -2.55)])
 	world.set_door_open("front", true)
 	sound.play_3d(world, Vector3(0.0, 2.4, -5.8), "sfx_door_chime", -1.0)
 	hud.trigger_glitch(0.42)
@@ -1023,13 +1056,13 @@ func update_episode(delta: float) -> void:
 
 	match state:
 		"ACT1_RIAN_LEAVE":
-			if rian.move_towards(Vector3(0.0, 0.0, -9.8), 1.48, delta, sound, world):
+			if rian.follow_path(1.48, delta, sound, world):
 				rian.visible = false
 				world.set_door_open("front", false)
 				_show_interlude("midnight_start")
 
 		"ACT1_HENDRA_ENTER":
-			if hendra.move_towards(Vector3(-1.3, 0.0, -2.55), 1.45, delta, sound, world):
+			if hendra.follow_path(1.45, delta, sound, world):
 				hendra.face_point(Vector3(-3.0, 0.0, -2.55), delta, 12.0)
 				world.counter_item_1.visible = true
 				world.counter_item_2.visible = true
@@ -1038,7 +1071,7 @@ func update_episode(delta: float) -> void:
 				state = "ACT1_HENDRA_WAIT"
 
 		"ACT1_HENDRA_EXIT":
-			if hendra.move_towards(Vector3(0.0, 0.0, -9.8), 1.55, delta, sound, world):
+			if hendra.follow_path(1.55, delta, sound, world):
 				hendra.visible = false
 				world.set_door_open("front", false)
 				state = "ACT2_TRASH"
@@ -1049,7 +1082,7 @@ func update_episode(delta: float) -> void:
 				hud.set_objective("Babak 2 (Kabut & Angin): Ambil Kantong Sampah di dekat kasir lalu buang ke Bak Luar.")
 
 		"ACT2_SARI_ENTER":
-			if sari.move_towards(Vector3(-1.3, 0.0, -2.55), 1.48, delta, sound, world):
+			if sari.follow_path(1.48, delta, sound, world):
 				sari.face_point(Vector3(-3.0, 0.0, -2.55), delta, 12.0)
 				world.counter_item_1.visible = true
 				world.set_door_open("front", false)
@@ -1057,7 +1090,7 @@ func update_episode(delta: float) -> void:
 				state = "ACT2_SARI_WAIT"
 
 		"ACT2_SARI_EXIT":
-			if sari.move_towards(Vector3(0.0, 0.0, -9.8), 1.6, delta, sound, world):
+			if sari.follow_path(1.6, delta, sound, world):
 				sari.visible = false
 				world.set_door_open("front", false)
 				state = "ACT2_OFFICE_INVESTIGATION"
@@ -1066,12 +1099,13 @@ func update_episode(delta: float) -> void:
 				hud.set_objective("Masuk Ruang Kantor Gudang: baca Berkas CCTV Cabang Timur & ambil Kunci Cadangan.")
 
 		"ACT3_WAIT_INTRUDER":
-			_stage_timer -= delta
-			if _stage_timer <= 0.0:
-				_spawn_intruder_visit()
+			if not hud.phone_open and not hud.doc_open and not hud.dialogue_open:
+				_stage_timer -= delta
+				if _stage_timer <= 0.0:
+					_spawn_intruder_visit()
 
 		"ACT3_INTRUDER_ENTER":
-			if intruder.move_towards(Vector3(-1.35, 0.0, -2.55), 1.12, delta, sound, world):
+			if intruder.follow_path(1.12, delta, sound, world):
 				intruder.face_point(Vector3(-3.0, 0.0, -2.55), delta, 10.0)
 				world.counter_item_1.visible = true
 				world.set_door_open("front", false)
@@ -1081,12 +1115,14 @@ func update_episode(delta: float) -> void:
 		"ACT3_INTRUDER_STARE":
 			_stage_timer -= delta
 			if _stage_timer <= 0.0:
-				if intruder.move_towards(Vector3(-2.6, 0.0, -7.8), 1.15, delta, sound, world):
+				if intruder.follow_path(1.15, delta, sound, world):
 					intruder.face_point(Vector3(-2.6, 0.0, -2.5), delta, 10.0)
 					world.set_door_open("front", false)
 					world.counter_item_1.visible = false
-					hud.trigger_glitch(0.5)
-					hud.show_subtitle("Dia berhenti di luar kaca depan... menatap lurus ke arah kasir selama beberapa detik sebelum menghilang!", 5.0)
+					sound.play_2d("sfx_window_bang", -1.5, 0.03, "Horror")
+					hud.trigger_jumpscare(0.65)
+					intruder.trigger_gesture("Knock", 1.1)
+					hud.show_subtitle("DUK!! Dia mengetuk kaca depan dari luar dan menatap lurus ke arah kasir sebelum menghilang!", 5.2)
 					_stage_timer = 3.2
 					state = "ACT3_INTRUDER_VANISH"
 
@@ -1112,7 +1148,7 @@ func update_episode(delta: float) -> void:
 
 		"ACT5_POLICE_ARRIVED":
 			if intruder.visible:
-				if intruder.move_towards(Vector3(2.8, 0.0, 7.6), 3.1, delta, sound, world):
+				if intruder.follow_path(3.1, delta, sound, world):
 					intruder.visible = false
 					intruder.set_flashlight_on(false)
 
@@ -1170,6 +1206,7 @@ func _update_act5_stealth(delta: float) -> void:
 		state = "ACT5_POLICE_ARRIVED"
 		police_active = true
 		world.police_car_node.visible = true
+		intruder.set_path([Vector3(0.0, 0.0, 1.4), Vector3(0.0, 0.0, 3.4), Vector3(2.8, 0.0, 4.8), Vector3(2.8, 0.0, 7.8)])
 		sound.set_police_siren(true)
 		sound.set_heartbeat(0.0)
 		hud.set_danger(0.0)

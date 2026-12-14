@@ -16,6 +16,11 @@ var _amb_forest_dread: AudioStreamPlayer
 var _amb_ritual_drone: AudioStreamPlayer
 var _amb_campfire: AudioStreamPlayer
 var _amb_generator: AudioStreamPlayer
+var _amb_menu_music: AudioStreamPlayer
+var _amb_ep1_music: AudioStreamPlayer
+var _amb_ep2_music: AudioStreamPlayer
+var _amb_truck_engine: AudioStreamPlayer
+var _vo_player: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_idx := 0
 
@@ -56,6 +61,14 @@ func _ready() -> void:
 	_amb_ritual_drone = _make_loop_player("amb_ritual_drone", "Horror", -80.0)
 	_amb_campfire = _make_loop_player("amb_campfire", "Ambience", -80.0)
 	_amb_generator = _make_loop_player("amb_generator", "Ambience", -80.0)
+	_amb_menu_music = _make_loop_player("amb_menu_still", "Ambience", -80.0)
+	_amb_ep1_music = _make_loop_player("amb_ep1_distant", "Ambience", -80.0)
+	_amb_ep2_music = _make_loop_player("amb_ep2_drift", "Ambience", -80.0)
+	_amb_truck_engine = _make_loop_player("amb_truck_engine", "Ambience", -80.0)
+
+	_vo_player = AudioStreamPlayer.new()
+	_vo_player.bus = "RoomSFX"
+	add_child(_vo_player)
 
 	_heartbeat_player = AudioStreamPlayer.new()
 	_heartbeat_player.bus = "Horror"
@@ -129,8 +142,56 @@ func start_ambience(store_mode: bool, weather := "clear_night", start_zone := "i
 	_amb_drone.volume_db = -80.0
 	_amb_siren.stop()
 	set_forest_audio(-80.0, -80.0, -80.0, -80.0)
+	set_truck_engine(false)
 	_heartbeat_intensity = 0.0
 	_ambient_event_timer = randf_range(18.0, 28.0)
+
+
+func set_music_theme(theme: String) -> void:
+	# Seamless PSX Ambient Pack soundtrack per screen/episode!
+	var targets := {
+		_amb_menu_music: -14.5 if theme == "menu" else -80.0,
+		_amb_ep1_music: -22.0 if theme == "ep1" else -80.0,
+		_amb_ep2_music: -21.0 if theme == "ep2" else -80.0,
+	}
+	for p in targets.keys():
+		var player_node: AudioStreamPlayer = p
+		var db: float = float(targets[p])
+		if player_node == null or player_node.stream == null:
+			continue
+		if db <= -72.0:
+			if player_node.playing:
+				player_node.stop()
+			player_node.volume_db = -80.0
+		else:
+			if not player_node.playing:
+				player_node.play()
+			player_node.volume_db = db
+
+
+func set_truck_engine(on: bool, rev := 1.0) -> void:
+	if _amb_truck_engine == null or _amb_truck_engine.stream == null:
+		return
+	if on:
+		if not _amb_truck_engine.playing:
+			_amb_truck_engine.play()
+		_amb_truck_engine.volume_db = -13.5
+		_amb_truck_engine.pitch_scale = clampf(rev, 0.85, 1.45)
+	else:
+		_amb_truck_engine.stop()
+
+
+func play_vo(vo_name: String, volume_db := -1.0) -> void:
+	if _vo_player == null:
+		return
+	var s := _load_stream(vo_name, false)
+	if s == null:
+		return
+	_vo_player.stop()
+	_vo_player.stream = s
+	_vo_player.volume_db = volume_db
+	_vo_player.pitch_scale = 1.0
+	_vo_player.play()
 
 
 func set_forest_audio(dread_db: float, ritual_db: float, campfire_db: float, generator_db: float) -> void:

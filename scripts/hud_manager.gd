@@ -106,10 +106,13 @@ var _btn_crouch: Button
 var _btn_phone: Button
 var _btn_breath: Button
 
-# Episode 3 camera flash blinding overlay
+# Episode 3 camera flash & jumpscare strobe + driving HUD
 var _flash_rect: ColorRect
 var _flash_alpha := 0.0
+var _flash_color := Color(1.0, 0.99, 0.96)
 var _phone_hint_name := "HP"
+var _drive_panel: PanelContainer
+var _drive_label: Label
 
 var _volume := 0.82
 var _sensitivity := 1.0
@@ -137,6 +140,22 @@ func _ready() -> void:
 	_flash_rect.color = Color(1.0, 0.99, 0.96, 0.0)
 	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_flash_rect)
+
+	_drive_panel = PanelContainer.new()
+	_drive_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_drive_panel.offset_left = -230
+	_drive_panel.offset_right = 230
+	_drive_panel.offset_top = 64
+	_drive_panel.offset_bottom = 112
+	_drive_panel.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.08, 0.07, 0.86), Color(0.28, 0.72, 0.44, 0.85), 8, 8))
+	_drive_panel.visible = false
+	_drive_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_drive_panel)
+	_drive_label = Label.new()
+	_drive_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_drive_label.add_theme_font_size_override("font_size", 14)
+	_drive_label.add_theme_color_override("font_color", Color(0.72, 0.98, 0.78))
+	_drive_panel.add_child(_drive_label)
 
 	_build_gameplay_hud()
 	_build_peek_and_breath()
@@ -950,9 +969,27 @@ func set_phone_button_label(lbl: String) -> void:
 
 
 func trigger_camera_flash() -> void:
+	_flash_color = Color(1.0, 0.99, 0.96)
 	_flash_alpha = 0.96
 	if _flash_rect != null:
-		_flash_rect.color = Color(1.0, 0.99, 0.96, _flash_alpha)
+		_flash_rect.color = Color(_flash_color.r, _flash_color.g, _flash_color.b, _flash_alpha)
+
+
+func trigger_jumpscare(intensity := 0.95) -> void:
+	_flash_color = Color(0.85, 0.06, 0.05)
+	_flash_alpha = clampf(intensity * 0.78, 0.35, 0.85)
+	trigger_glitch(1.0)
+	if _flash_rect != null:
+		_flash_rect.color = Color(_flash_color.r, _flash_color.g, _flash_color.b, _flash_alpha)
+
+
+func set_driving_hud(active: bool, speed_kmh := 0.0, dist_m := 0.0) -> void:
+	if _drive_panel == null:
+		return
+	_drive_panel.visible = active
+	if active:
+		var ctl := "Joystick Kiri: Gas & Belok" if touch_enabled else "W/S Gas-Rem • A/D Belok"
+		_drive_label.text = "4x4 RANGER  |  %d km/j  |  Gerbang: %dm  (%s)" % [int(speed_kmh), int(dist_m), ctl]
 
 
 func _is_point_on_touch_button(pt: Vector2) -> bool:
@@ -979,7 +1016,7 @@ func _process(delta: float) -> void:
 	if _flash_alpha > 0.0:
 		_flash_alpha = maxf(0.0, _flash_alpha - delta * 2.2)
 		if _flash_rect != null:
-			_flash_rect.color = Color(1.0, 0.99, 0.96, _flash_alpha)
+			_flash_rect.color = Color(_flash_color.r, _flash_color.g, _flash_color.b, _flash_alpha)
 
 	if _subtitle_timer > 0.0:
 		_subtitle_timer -= delta

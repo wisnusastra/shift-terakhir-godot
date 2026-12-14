@@ -59,6 +59,8 @@ func setup(w: LookoutWorld, p: PlayerController, h: HudManager, s: SoundManager)
 
 func _init_interactables() -> void:
 	interactables = [
+		{"id": "warung_coffee", "pos": Vector3(-3.35, 1.02, 64.2), "label": "Minum Kopi Hangat di Warung Gunung", "enabled": true, "dist": 2.8},
+		{"id": "drive_truck_start", "pos": Vector3(0.2, 1.15, 61.5), "label": "Masuk Mobil 4x4 & Berkendara ke Gerbang Hutan", "enabled": true, "dist": 4.2},
 		{"id": "darman_talk", "pos": Vector3(-1.55, 1.35, 25.3), "label": "Bicara dengan Pak Darman (Penjaga Gerbang)", "enabled": true, "dist": 3.2},
 		{"id": "missing_poster", "pos": Vector3(-2.25, 1.55, 25.5), "label": "Baca Poster Pendaki Hilang", "enabled": true, "dist": 2.6},
 		{"id": "tower_door", "pos": Vector3(2.3, 7.1, -1.0), "label": "Buka / Tutup Pintu Menara 07", "enabled": true, "dist": 2.8},
@@ -100,17 +102,21 @@ func start_episode() -> void:
 	world.ritual_group.visible = false
 	world.stalker_cultist.visible = false
 	world.camera_pickup_node.visible = true
+	if world.warung_truck_node != null:
+		world.warung_truck_node.visible = true
 
 	_init_interactables()
 	player.controls_enabled = false
+	player.set_driving_mode(false)
 	player.set_phone_visible(false, false)
 	player.set_box_visible(false)
 	player.set_camera_item_visible(false)
 	player.set_flashlight(false)
-	player.set_spawn(Vector3(0.2, 0.0, 29.2), 0.0, -0.02)
+	player.set_spawn(Vector3(-1.4, 0.0, 65.2), 0.72, -0.02)
 
 	hud.show_title(false)
 	hud.hide_ending()
+	hud.set_driving_hud(false)
 	hud.set_phone_button_label("RADIO")
 	hud.set_phone_open(false)
 	hud.set_phone_unread(false, "VHF Ch.07 — Bima (Menara 08)")
@@ -126,6 +132,7 @@ func start_episode() -> void:
 		"3. Jangan melangkah lebih dari 800 meter ke Sektor Utara.\n\n" +
 		"Malam ini giliranmu menjaga Menara Pantau 07..."
 	)
+	sound.set_music_theme("none")
 	sound.start_ambience(false, "clear_night", "outdoor")
 	sound.set_forest_audio(-26.0, -80.0, -80.0, -24.0)
 
@@ -134,14 +141,14 @@ func skip_intro() -> void:
 	if phase != "intro":
 		return
 	hud.hide_intro()
-	phase = "act1_gate"
-	clock_text = "17:15 WIB"
+	phase = "act0_warung"
+	clock_text = "16:50 WIB"
 	player.controls_enabled = true
 	if not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_update_hud_clock()
-	hud.set_objective("Babak 1: Temui Pak Darman di Pos Gerbang Selatan untuk ambil Kunci Menara 07.")
-	hud.show_subtitle("Senja di gerbang Hutan Rangga... Pak Darman sudah menunggu di pos kayu depan.", 5.5)
+	hud.set_objective("Prolog (Warung Kopi Gunung): Minum kopi hangat lalu naik Mobil 4x4 menuju Pos Gerbang Selatan.")
+	hud.show_subtitle("16:50 WIB — Singgah sebentar di Warung Kopi Gunung sebelum menyetir masuk ke Hutan Rangga.", 5.5)
 
 
 func _update_hud_clock() -> void:
@@ -211,21 +218,28 @@ func choose_phone_reply(idx: int) -> void:
 
 
 func choose_dialogue(idx: int) -> void:
+	if _dialogue_context == "darman":
+		_dialogue_context = "darman_close"
+		has_tower_key = true
+		sound.play_2d("sfx_keys_jingle", -5.0, 0.05)
+		sound.play_vo("vo_darman_warn", -0.5)
+		_set_int("darman_talk", false)
+		var reply := "Bagus. Ingat 3 aturan hutan: jangan bersiul malam, jangan sahuti suara di luar cahaya api, dan jangan lewat 800 meter ke Sektor Utara!" if idx == 0 else "Dua pendaki hilang bulan lalu karena penasaran ke Sungai Emas. Ingat 3 aturan hutan — langsung naik ke Menara 07 sebelum gelap!"
+		hud.show_dialogue("Pak Darman (Penjaga Gerbang Selatan)", reply, ["Siap Pak Darman, saya langsung ke Menara 07."])
+		return
+	elif _dialogue_context == "darman_close":
+		_dialogue_context = ""
+		hud.hide_dialogue()
+		player.controls_enabled = true
+		if not DisplayServer.is_touchscreen_available():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		hud.set_objective("Babak 1: Jalan ke Menara Pantau 07, naik tangga ke kabin, lalu cek Radio VHF.")
+		hud.show_subtitle("Kunci Menara 07 di tangan. Jalan lurus mengikuti jalur tanah menuju Menara Pantau 07.", 4.5)
+		return
 	hud.hide_dialogue()
 	player.controls_enabled = true
 	if not DisplayServer.is_touchscreen_available():
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-
-	if _dialogue_context == "darman":
-		_dialogue_context = ""
-		has_tower_key = true
-		sound.play_2d("sfx_keys_jingle", -5.0, 0.05)
-		_set_int("darman_talk", false)
-		if idx == 0:
-			hud.show_subtitle("Pak Darman: \"Bagus. Ingat 3 aturan hutan: jangan bersiul malam, jangan sahuti suara, jangan lewat 800m ke Utara!\"", 6.2)
-		else:
-			hud.show_subtitle("Pak Darman: \"Dua pendaki hilang bulan lalu karena penasaran ke Sungai Emas. Langsung naik ke Menara 07 sebelum gelap!\"", 6.2)
-		hud.set_objective("Babak 1: Jalan ke Menara Pantau 07, naik tangga ke kabin, lalu cek Radio VHF.")
 
 
 func close_document() -> void:
@@ -237,13 +251,15 @@ func close_document() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	if phase == "act2_camp_read":
-		# Spine-chilling whistle right after reading the camper's journal!
+		# Spine-chilling whistle + sudden cultist flash jumpscare right after reading the camper's journal!
 		phase = "act3_return_tower"
 		clock_text = "00:55 WIB"
 		_update_hud_clock()
-		sound.play_2d("sfx_forest_whistle", -2.5, 0.02)
-		hud.trigger_glitch(0.65)
-		player.trigger_shake(0.25)
+		sound.play_2d("sfx_forest_whistle", -1.5, 0.02)
+		sound.play_2d("sfx_jumpscare_slam", -1.0, 0.02, "Horror")
+		sound.play_vo("vo_bima_whistle", 0.0)
+		hud.trigger_jumpscare(0.88)
+		player.trigger_shake(0.55)
 		world.skull_omen_group.visible = true
 		_set_int("skull_omen", true)
 		_push_radio("them", "DIMAS!! AKU DENGER SIULAN ITU DI RADIO! JANGAN DIJAWAB! LARI BALIK KE MENARA 07 SEKARANG!!")
@@ -270,6 +286,25 @@ func trigger_interact() -> void:
 
 	var id: String = focused_interactable["id"]
 	match id:
+		"warung_coffee":
+			_set_int("warung_coffee", false)
+			sound.play_2d("sfx_coffee_pour", -2.5)
+			hud.show_subtitle("Sruput... Kopi tubruk hangat sebelum jaga malam. Penjaga warung tadi berbisik soal 2 pendaki yang belum turun dari Sektor Utara.", 5.6)
+			hud.set_objective("Prolog: Naik Mobil 4x4 Ranger di depan warung & berkendara ke Pos Gerbang Selatan [E].")
+
+		"drive_truck_start":
+			_set_int("drive_truck_start", false)
+			_set_int("warung_coffee", false)
+			phase = "act0_driving"
+			if world.warung_truck_node != null:
+				world.warung_truck_node.visible = false
+			player.set_spawn(Vector3(0.0, 0.0, 60.5), 0.0, -0.02)
+			player.set_driving_mode(true)
+			sound.set_truck_engine(true, 1.0)
+			hud.set_driving_hud(true, 0.0, 31.0)
+			hud.set_objective("Prolog: Kemudikan Mobil 4x4 lurus menyusuri jalan hutan menuju Pos Gerbang Selatan!")
+			hud.show_subtitle("Mesin 4x4 menyala... tekan W / dorong Joystick Kiri maju untuk berkendara ke Pos Gerbang Selatan.", 5.5)
+
 		"darman_talk":
 			_dialogue_context = "darman"
 			player.controls_enabled = false
@@ -356,6 +391,7 @@ func trigger_interact() -> void:
 				],
 				"bima_smoke"
 			)
+			sound.play_vo("vo_bima_smoke", -0.5)
 			hud.set_objective("Babak 2: Listrik mati! Turun ke Gudang Generator (Barat Menara) lalu cek Api Unggun Utara.")
 			hud.show_subtitle("21:40 WIB — Generator bawah padam! Senter menyala otomatis. Buka RADIO untuk balas Bima.", 6.0)
 
@@ -458,6 +494,7 @@ func _begin_act5_siege() -> void:
 	world.play_stalker_anim("Walk")
 	sound.set_heartbeat(0.75)
 	sound.set_forest_audio(-12.0, -7.5, -80.0, -28.0)
+	sound.play_vo("vo_bima_flash", 0.5)
 	hud.set_danger(0.65)
 	_push_radio("them", "FLASH KAMERAMU MENYALA!! SEMUANYA MENOLEH KE MENARAMU!! SATU ORANG LARI NAIK TANGGA! SEMBUNYI DI BAWAH RANJANG SEKARANG!!")
 	hud.set_objective("Babak 5: SEMBUNYI DI BAWAH RANJANG [E] SEBELUM KULTIS NAIK KE KABIN! (11 detik)")
@@ -482,6 +519,25 @@ func retry_act3_checkpoint() -> void:
 func update_episode(delta: float) -> void:
 	world.update_environment(delta)
 	if phase == "intro" or _ended:
+		return
+
+	# Playable 4x4 Ranger Driving Segment (Warung Kopi Gunung -> Pos Gerbang Selatan!)
+	if phase == "act0_driving":
+		var dist_to_gate := maxf(0.0, player.global_position.z - 29.2)
+		var kmh := absf(player.drive_speed) * 4.8
+		sound.set_truck_engine(true, 0.92 + clampf(absf(player.drive_speed) / 14.0, 0.0, 0.45))
+		hud.set_driving_hud(true, kmh, dist_to_gate)
+		if player.global_position.z <= 29.5:
+			# Smoothly arrive & park at Pos Gerbang Selatan!
+			player.set_driving_mode(false)
+			sound.set_truck_engine(false)
+			hud.set_driving_hud(false)
+			phase = "act1_gate"
+			clock_text = "17:15 WIB"
+			_update_hud_clock()
+			player.set_spawn(Vector3(0.2, 0.0, 29.0), 0.0, -0.02)
+			hud.set_objective("Babak 1: Temui Pak Darman di Pos Gerbang Selatan untuk ambil Kunci Menara 07.")
+			hud.show_subtitle("Sampai di Pos Gerbang Selatan! Pak Darman sudah menunggu di depan pos kayu.", 5.2)
 		return
 
 	# Dynamic acoustic zone & automatic flashlight when stepping outdoors at night!
@@ -530,13 +586,14 @@ func _update_climax_siege(delta: float) -> void:
 			sound.play_2d("sfx_footstep_wood", lerpf(-13.0, -2.5, prog), 0.08)
 
 		if _climax_timer <= 0.0:
-			# Cultist slams open the tower door!
+			# Cultist slams open the tower door with a visceral jumpscare!
 			door_open = true
 			world.set_tower_door_open(true)
-			sound.play_2d("sfx_door_knock", -1.0, 0.03)
-			sound.play_2d("sfx_door_open", -2.5, 0.04)
-			hud.trigger_glitch(0.85)
-			player.trigger_shake(0.38)
+			sound.play_2d("sfx_window_bang", 1.5, 0.02, "Horror")
+			sound.play_2d("sfx_jumpscare_slam", 1.0, 0.0, "Horror")
+			sound.play_2d("sfx_door_open", -2.0, 0.04)
+			hud.trigger_jumpscare(0.95)
+			player.trigger_shake(0.65)
 			if player.active_hiding_spot.is_empty():
 				_trigger_ending(false)
 				return

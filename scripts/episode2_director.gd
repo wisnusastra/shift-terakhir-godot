@@ -231,6 +231,7 @@ func _begin_act1() -> void:
 	state = "ACT1_LAPTOP"
 	_sim_minutes = 23 * 60 + 20
 	world.set_time_of_day("night")
+	sound.set_music_theme("ep2")
 	room_door_open = false
 	world.set_room_door_open(false)
 	_set_int("ep2_room_door", true, "Buka Pintu Kamar 304")
@@ -267,11 +268,13 @@ func close_document() -> void:
 		state = "ACT3_VENT_AND_LOCK"
 		_sim_minutes = 23 * 60 + 50
 		sound.set_weather_audio("foggy_wind")
-		sound.play_3d(world, Vector3(4.9, 2.0, 1.15), "sfx_door_knock", -3.0, 14.0)
+		sound.play_2d("sfx_window_bang", 0.0, 0.03, "Horror")
+		sound.play_2d("sfx_horror_sting", -3.5, 0.03, "Horror")
+		hud.trigger_jumpscare(0.68)
+		player.trigger_shake(0.45)
 		_set_int("ep2_vent_check", true)
 		_set_int("ep2_room_door", true, "Pasang Grendel Rantai Pintu 304")
-		hud.trigger_glitch(0.45)
-		hud.show_subtitle("DEG!! Foto pintu kamarku diambil 10 menit lalu?! Tunggu... ada suara ketukan dari arah Kamar Mandi!", 5.2)
+		hud.show_subtitle("BRAK!! Foto pintu kamarku diambil 10 menit lalu?! Dan barusan ada gedakan keras dari ventilasi Kamar Mandi!", 5.2)
 		hud.set_objective("Babak 3: Cek Ventilasi Kamar Mandi & pasang Grendel Rantai Pintu Kamar 304!")
 	elif cb == "after_note2":
 		state = "ACT4_WAIT_REPLY"
@@ -281,6 +284,7 @@ func close_document() -> void:
 			["Telpon Pak RT & Satpam Kompleks SEKARANG Din! Suruh bawa senter!", "Coba suruh Ibu Kost naik ngecek lantai 2 dulu Din!"],
 			"ep2_help_choice"
 		)
+		sound.play_vo("vo_dina_warn", -0.5)
 		hud.show_subtitle("Buka HP [TAB/P] dan balas Dina sekarang!!", 4.5)
 		hud.set_objective("Buka HP [TAB/P] — pilih siapa yang harus segera dihubungi Dina!")
 
@@ -524,8 +528,11 @@ func trigger_interact() -> void:
 				player.controls_enabled = false
 				if not DisplayServer.is_touchscreen_available():
 					Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				sound.play_2d("sfx_jumpscare_slam", 1.0, 0.0, "Horror")
 				sound.play_2d("sfx_vhs_static", -2.0)
-				hud.trigger_glitch(0.85)
+				hud.trigger_jumpscare(0.95)
+				player.trigger_shake(0.65)
+				intruder.trigger_gesture("Knock", 1.3)
 				hud.set_peephole_open(true, world.peephole_texture, "DIA BERDIRI TEPAT DI DEPAN PINTU MENATAP LURUS KE LUBANG INTIP!!")
 				return
 			if chain_locked:
@@ -698,27 +705,31 @@ func update_episode(delta: float) -> void:
 
 	_update_focus()
 
+	# Pause story knock timers while player is still reading Phone/Document so Dina's chat finishes naturally!
 	if state == "ACT4_KNOCK_2" and _stage_timer > 0.0:
-		_stage_timer -= delta
-		if _stage_timer <= 0.0:
-			intruder.visible = true
-			intruder.global_position = Vector3(1.15, 0.0, 3.32)
-			intruder.rotation_degrees.y = 180.0
-			intruder.set_flashlight_on(false)
-			intruder.play_anim("Idle", 0.0)
-			sound.play_3d(world, Vector3(1.15, 1.4, 2.55), "sfx_door_knock", 2.0, 14.0)
-			_set_int("ep2_room_door", true, "Intip Lagi Lewat Lubang Intip!")
-			hud.show_subtitle("TOK!! TOK!! TOK!! Ketukan makin keras... seseorang berdiri tepat di balik pintu!", 4.8)
-			hud.set_objective("Intip Pintu Kamar 304 sekali lagi [E]!")
+		if not hud.phone_open and not hud.doc_open and not hud.dialogue_open:
+			_stage_timer -= delta
+			if _stage_timer <= 0.0:
+				intruder.visible = true
+				intruder.global_position = Vector3(1.15, 0.0, 3.32)
+				intruder.rotation_degrees.y = 180.0
+				intruder.set_flashlight_on(false)
+				intruder.play_anim("Idle", 0.0)
+				intruder.trigger_gesture("Knock", 1.1)
+				sound.play_3d(world, Vector3(1.15, 1.4, 2.55), "sfx_door_knock", 2.0, 14.0)
+				_set_int("ep2_room_door", true, "Intip Lagi Lewat Lubang Intip!")
+				hud.show_subtitle("TOK!! TOK!! TOK!! Ketukan makin keras... seseorang berdiri tepat di balik pintu!", 4.8)
+				hud.set_objective("Intip Pintu Kamar 304 sekali lagi [E]!")
 	elif state == "ACT4_RATTLE":
-		_stage_timer -= delta
-		if _stage_timer <= 0.0:
-			_trigger_act5_blackout()
+		if not hud.phone_open and not hud.peephole_open:
+			_stage_timer -= delta
+			if _stage_timer <= 0.0:
+				_trigger_act5_blackout()
 	elif state == "ACT5_HIDE_SURVIVE":
 		_update_act5_stealth(delta)
 	elif state == "ACT5_RESCUE_ARRIVED":
 		if intruder.visible:
-			if intruder.move_towards(Vector3(-5.8, 0.0, 3.6), 3.0, delta, sound, world):
+			if intruder.follow_path(3.0, delta, sound, world):
 				intruder.visible = false
 				intruder.set_flashlight_on(false)
 
@@ -774,6 +785,7 @@ func _update_act5_stealth(delta: float) -> void:
 	if _act5_elapsed >= target_survive:
 		state = "ACT5_RESCUE_ARRIVED"
 		rescue_active = true
+		intruder.set_path([Vector3(1.15, 0.0, 2.0), Vector3(1.15, 0.0, 3.6), Vector3(-5.8, 0.0, 3.6)])
 		sound.set_heartbeat(0.0)
 		hud.set_danger(0.0)
 		hud.set_hiding_ui(not player.active_hiding_spot.is_empty(), false, 1.0)

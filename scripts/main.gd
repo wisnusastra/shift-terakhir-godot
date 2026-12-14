@@ -30,10 +30,11 @@ func _ready() -> void:
 	add_child(player)
 	player.footstep_played.connect(_on_player_footstep)
 
-	# Build Episode 1 world immediately in CLEAR MOONLIT NIGHT behind the Title Screen!
+	# Build Episode 1 world immediately in CLEAR MOONLIT NIGHT behind the Title Screen + PSX Ambient Menu Music!
 	_mount_episode1()
 	store_world.set_weather("clear_night")
 	sound_mgr.start_ambience(true, "clear_night")
+	sound_mgr.set_music_theme("menu")
 
 	hud.episode_selected.connect(_start_episode)
 	hud.intro_skipped.connect(_on_intro_skipped)
@@ -127,9 +128,12 @@ func _clear_worlds() -> void:
 func _start_episode(ep: int) -> void:
 	paused = false
 	hud.set_pause_visible(false)
+	hud.set_driving_hud(false)
 	hud.set_phone_button_label("HP" if ep != 3 else "RADIO")
+	player.set_driving_mode(false)
 	player.set_camera_item_visible(false)
 	player.set_flashlight(false)
+	sound_mgr.set_music_theme("none")
 	active_episode = ep
 	if ep == 1:
 		if store_world == null:
@@ -147,14 +151,17 @@ func _return_to_title() -> void:
 	paused = false
 	active_episode = 0
 	player.controls_enabled = false
+	player.set_driving_mode(false)
 	player.set_camera_item_visible(false)
 	player.set_flashlight(false)
+	hud.set_driving_hud(false)
 	hud.set_phone_button_label("HP")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_mount_episode1()
 	store_world.set_weather("clear_night")
 	hud.show_title(true)
 	sound_mgr.start_ambience(true, "clear_night")
+	sound_mgr.set_music_theme("menu")
 
 
 func _toggle_pause() -> void:
@@ -438,6 +445,23 @@ func _process_preview_capture(delta: float) -> void:
 			_capture_step = 9
 		9:
 			_save_shot("shot9_ep3_cultist_closeup.png")
+			# Shot 10: Episode 3 Playable 4x4 Ranger Driving Cockpit on Dusk Pine/Broadleaf/Fern Forest Highway!
+			lookout_world.set_time_of_day("dusk")
+			lookout_world.ritual_group.visible = false
+			if lookout_world.warung_truck_node != null:
+				lookout_world.warung_truck_node.visible = false
+			hud.touch_enabled = true
+			hud._sync_hud_state()
+			hud.set_driving_hud(true, 42.0, 18.0)
+			hud.set_clock("17:04 WIB  |  JALUR HUTAN RANGGA  |  BUKTI 0/3")
+			hud.set_objective("Prolog: Kemudikan Mobil 4x4 lurus menyusuri jalan hutan menuju Pos Gerbang Selatan!")
+			hud.show_subtitle("Lampu depan menembus pepohonan rimbun dan pakis hutan... Pos Gerbang Selatan di depan.", 9.0)
+			player.set_spawn(Vector3(0.0, 0.0, 47.0), 0.0, -0.02)
+			player.set_driving_mode(true)
+			_capture_timer = 0.35
+			_capture_step = 10
+		10:
+			_save_shot("shot10_ep3_warung_driving.png")
 			get_tree().quit(0)
 
 

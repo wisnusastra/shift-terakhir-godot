@@ -565,7 +565,7 @@ func _build_real_world_exterior() -> void:
 	parked_car.rotation_degrees.y = 2.0
 	add_child(parked_car)
 
-	# LIVING HIGHWAY TRAFFIC (GGBot Blue Sedan & Taxi with sweeping headlights!)
+	# LIVING HIGHWAY TRAFFIC (GGBot front grille is at local -X -> rotate 180 for +X travel, 0 for -X travel!)
 	_traffic_cars.clear()
 	for tc in [
 		{"model": "vehicles/ggbot_sedan_blue.glb", "z": -17.4, "dir": 1.0, "speed": 11.5, "x": -38.0, "wait": 5.0},
@@ -573,14 +573,14 @@ func _build_real_world_exterior() -> void:
 	]:
 		var car := AssetFactory.spawn_f2f(tc["model"], 1.0)
 		car.position = Vector3(tc["x"], 0.0, tc["z"])
-		car.rotation_degrees.y = 0.0 if tc["dir"] > 0.0 else 180.0
+		car.rotation_degrees.y = 180.0 if tc["dir"] > 0.0 else 0.0
 		var hl := SpotLight3D.new()
 		hl.light_color = Color(1.0, 0.94, 0.78)
-		hl.light_energy = 5.5
-		hl.spot_range = 18.0
+		hl.light_energy = 5.8
+		hl.spot_range = 20.0
 		hl.spot_angle = 36.0
-		hl.position = Vector3(2.2, 0.65, 0.0)
-		hl.rotation_degrees.y = -90.0
+		hl.position = Vector3(-2.22, 0.65, 0.0)
+		hl.rotation_degrees.y = 90.0
 		car.add_child(hl)
 		add_child(car)
 		tc["node"] = car

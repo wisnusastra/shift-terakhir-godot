@@ -9,6 +9,10 @@ var viewmodel_root: Node3D
 var phone_viewmodel: Node3D
 var phone_light: OmniLight3D
 var box_viewmodel: MeshInstance3D
+var camera_viewmodel: Node3D
+var flashlight_spot: SpotLight3D
+var flash_strobe: OmniLight3D
+var _flash_timer := 0.0
 
 var controls_enabled := false
 var sensitivity := 1.0
@@ -49,6 +53,10 @@ var _last_mouse := Vector2.ZERO
 func _ready() -> void:
 	collision_layer = 2
 	collision_mask = 1
+	floor_max_angle = deg_to_rad(56.0)
+	floor_snap_length = 0.35
+	floor_stop_on_slope = true
+	max_slides = 6
 
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -96,6 +104,28 @@ func _ready() -> void:
 	box_viewmodel.visible = false
 	viewmodel_root.add_child(box_viewmodel)
 
+	camera_viewmodel = AssetFactory.spawn_ep3("custom/ep3_camera_flash.glb", 1.0)
+	camera_viewmodel.position = Vector3(0.18, -0.17, -0.34)
+	camera_viewmodel.rotation_degrees = Vector3(-4.0, 174.0, 0.0)
+	camera_viewmodel.visible = false
+	viewmodel_root.add_child(camera_viewmodel)
+
+	flashlight_spot = SpotLight3D.new()
+	flashlight_spot.light_color = Color(1.0, 0.94, 0.80)
+	flashlight_spot.light_energy = 0.0
+	flashlight_spot.spot_range = 28.0
+	flashlight_spot.spot_angle = 36.0
+	flashlight_spot.spot_attenuation = 1.35
+	flashlight_spot.position = Vector3(0.08, -0.06, -0.12)
+	camera.add_child(flashlight_spot)
+
+	flash_strobe = OmniLight3D.new()
+	flash_strobe.light_color = Color(0.95, 0.98, 1.0)
+	flash_strobe.light_energy = 0.0
+	flash_strobe.omni_range = 32.0
+	flash_strobe.position = Vector3(0.0, 0.0, -0.45)
+	camera.add_child(flash_strobe)
+
 
 func set_spawn(pos: Vector3, start_yaw: float, start_pitch := -0.04) -> void:
 	active_hiding_spot = {}
@@ -120,6 +150,22 @@ func set_phone_visible(on: bool, glow_in_dark: bool) -> void:
 
 func set_box_visible(on: bool) -> void:
 	box_viewmodel.visible = on
+
+
+func set_camera_item_visible(on: bool) -> void:
+	if camera_viewmodel != null:
+		camera_viewmodel.visible = on
+
+
+func set_flashlight(on: bool, energy := 4.4) -> void:
+	if flashlight_spot != null:
+		flashlight_spot.light_energy = energy if on else 0.0
+
+
+func trigger_camera_strobe() -> void:
+	_flash_timer = 0.24
+	if flash_strobe != null:
+		flash_strobe.light_energy = 16.0
 
 
 func trigger_shake(amount := 0.35) -> void:
@@ -148,6 +194,7 @@ func exit_hiding_spot() -> void:
 		return
 	var exit_pos: Vector3 = active_hiding_spot["exit_pos"]
 	active_hiding_spot = {}
+	velocity = Vector3.ZERO
 	global_position = exit_pos
 	is_crouching = true
 
@@ -194,7 +241,11 @@ func apply_look_delta(dx: float, dy: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not controls_enabled:
 		return
+	# Never process emulated touch-as-mouse events on iOS/Android (prevents double-spin & joystick camera jerk!)
+	var is_touch_device := DisplayServer.is_touchscreen_available() or OS.get_name() in ["iOS", "Android"]
 	if event is InputEventMouseMotion:
+		if is_touch_device and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			return
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			apply_look_delta(event.relative.x, event.relative.y)
 		elif _dragging_mouse:
@@ -202,10 +253,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			_last_mouse = event.position
 			apply_look_delta(d.x * 1.45, d.y * 1.45)
 	elif event is InputEventMouseButton:
+		if is_touch_device:
+			return
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
-				if not DisplayServer.is_touchscreen_available() and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+				if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 					Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 				_dragging_mouse = true
 				_last_mouse = mb.position
@@ -261,12 +314,20 @@ func _physics_process(delta: float) -> void:
 	if wish_dir.length() > 0.01:
 		wish_dir = wish_dir.normalized()
 
-	# Realistic human acceleration / friction inertia (not arcade snap!)
+	if _flash_timer > 0.0:
+		_flash_timer = maxf(0.0, _flash_timer - delta)
+		if flash_strobe != null:
+			flash_strobe.light_energy = 16.0 * (_flash_timer / 0.24)
+
+	# Realistic human acceleration / friction inertia + real gravity for stairs & forest terrain!
 	var target_vel := wish_dir * max_speed
 	var accel := 9.5 if wish_dir.length() > 0.05 else 11.0
 	velocity.x = lerpf(velocity.x, target_vel.x, minf(1.0, delta * accel))
 	velocity.z = lerpf(velocity.z, target_vel.z, minf(1.0, delta * accel))
-	velocity.y = 0.0
+	if is_on_floor():
+		velocity.y = -0.35
+	else:
+		velocity.y = maxf(-18.0, velocity.y - 22.0 * delta)
 	move_and_slide()
 	# Physically nudge RigidBody3D props (like paint buckets!) when bumping into them!
 	for i in range(get_slide_collision_count()):
@@ -274,7 +335,10 @@ func _physics_process(delta: float) -> void:
 		var rb := col.get_collider() as RigidBody3D
 		if rb != null:
 			rb.apply_central_impulse(-col.get_normal() * 1.45)
-	global_position.y = 0.0
+	# Safety floor rescue if ever below world bounds
+	if global_position.y < -10.0:
+		global_position.y = 0.2
+		velocity.y = 0.0
 
 	var horiz_speed := Vector2(velocity.x, velocity.z).length()
 	var target_eye := 1.02 if is_crouching else 1.62

@@ -12,6 +12,10 @@ var _amb_fridge: AudioStreamPlayer
 var _amb_radio: AudioStreamPlayer
 var _amb_drone: AudioStreamPlayer
 var _amb_siren: AudioStreamPlayer
+var _amb_forest_dread: AudioStreamPlayer
+var _amb_ritual_drone: AudioStreamPlayer
+var _amb_campfire: AudioStreamPlayer
+var _amb_generator: AudioStreamPlayer
 var _sfx_pool: Array[AudioStreamPlayer] = []
 var _sfx_idx := 0
 
@@ -48,6 +52,10 @@ func _ready() -> void:
 	_amb_radio = _make_loop_player("amb_radio_low", "Ambience", -80.0)
 	_amb_drone = _make_loop_player("amb_tension_drone", "Horror", -80.0)
 	_amb_siren = _make_loop_player("sfx_police_siren", weather_bus, -80.0)
+	_amb_forest_dread = _make_loop_player("amb_forest_dread", "Horror", -80.0)
+	_amb_ritual_drone = _make_loop_player("amb_ritual_drone", "Horror", -80.0)
+	_amb_campfire = _make_loop_player("amb_campfire", "Ambience", -80.0)
+	_amb_generator = _make_loop_player("amb_generator", "Ambience", -80.0)
 
 	_heartbeat_player = AudioStreamPlayer.new()
 	_heartbeat_player.bus = "Horror"
@@ -120,8 +128,30 @@ func start_ambience(store_mode: bool, weather := "clear_night", start_zone := "i
 		_amb_radio.stop()
 	_amb_drone.volume_db = -80.0
 	_amb_siren.stop()
+	set_forest_audio(-80.0, -80.0, -80.0, -80.0)
 	_heartbeat_intensity = 0.0
 	_ambient_event_timer = randf_range(18.0, 28.0)
+
+
+func set_forest_audio(dread_db: float, ritual_db: float, campfire_db: float, generator_db: float) -> void:
+	for pair in [
+		[_amb_forest_dread, dread_db],
+		[_amb_ritual_drone, ritual_db],
+		[_amb_campfire, campfire_db],
+		[_amb_generator, generator_db],
+	]:
+		var p: AudioStreamPlayer = pair[0]
+		var target_db: float = float(pair[1])
+		if p == null or p.stream == null:
+			continue
+		if target_db <= -72.0:
+			if p.playing:
+				p.stop()
+			p.volume_db = -80.0
+		else:
+			if not p.playing:
+				p.play()
+			p.volume_db = target_db
 
 
 func set_weather_audio(weather: String) -> void:

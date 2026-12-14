@@ -6,10 +6,12 @@ var player: PlayerController
 
 var store_world: StoreWorld
 var kost_world: KostWorld
+var lookout_world: LookoutWorld
 var ep1: Episode1Director
 var ep2: Episode2Director
+var ep3: Episode3Director
 
-var active_episode := 0  # 0 = Title cinematic, 1 = Ep1 Jaya Mart, 2 = Ep2 Kamar 304
+var active_episode := 0  # 0 = Title cinematic, 1 = Ep1 Jaya Mart, 2 = Ep2 Kamar 304, 3 = Ep3 Menara Pantau 07
 var paused := false
 var _title_orbit := 0.0
 var _capture_mode := false
@@ -56,6 +58,8 @@ func _ready() -> void:
 			ep1.close_document()
 		elif active_episode == 2 and ep2 != null:
 			ep2.close_document()
+		elif active_episode == 3 and ep3 != null:
+			ep3.close_document()
 	)
 	hud.settings_changed.connect(func(vol: float, sens: float, _vhs: bool, _touch: bool):
 		sound_mgr.set_master_volume(vol)
@@ -87,6 +91,15 @@ func _mount_episode2() -> void:
 	ep2.setup(kost_world, player, hud, sound_mgr)
 
 
+func _mount_episode3() -> void:
+	_clear_worlds()
+	lookout_world = LookoutWorld.new()
+	add_child(lookout_world)
+	ep3 = Episode3Director.new()
+	add_child(ep3)
+	ep3.setup(lookout_world, player, hud, sound_mgr)
+
+
 func _clear_worlds() -> void:
 	if ep1 != null:
 		if ep1.home_world != null:
@@ -97,31 +110,46 @@ func _clear_worlds() -> void:
 	if ep2 != null:
 		ep2.queue_free()
 		ep2 = null
+	if ep3 != null:
+		ep3.queue_free()
+		ep3 = null
 	if store_world != null:
 		store_world.queue_free()
 		store_world = null
 	if kost_world != null:
 		kost_world.queue_free()
 		kost_world = null
+	if lookout_world != null:
+		lookout_world.queue_free()
+		lookout_world = null
 
 
 func _start_episode(ep: int) -> void:
 	paused = false
 	hud.set_pause_visible(false)
+	hud.set_phone_button_label("HP" if ep != 3 else "RADIO")
+	player.set_camera_item_visible(false)
+	player.set_flashlight(false)
 	active_episode = ep
 	if ep == 1:
 		if store_world == null:
 			_mount_episode1()
 		ep1.start_episode()
-	else:
+	elif ep == 2:
 		_mount_episode2()
 		ep2.start_episode()
+	else:
+		_mount_episode3()
+		ep3.start_episode()
 
 
 func _return_to_title() -> void:
 	paused = false
 	active_episode = 0
 	player.controls_enabled = false
+	player.set_camera_item_visible(false)
+	player.set_flashlight(false)
+	hud.set_phone_button_label("HP")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_mount_episode1()
 	store_world.set_weather("clear_night")
@@ -152,6 +180,9 @@ func _on_player_footstep(running: bool) -> void:
 		# Room 304 has wooden planks; corridor & bathroom have tiles
 		if player.global_position.x < 3.0 and player.global_position.z > -2.5 and player.global_position.z < 2.5:
 			sfx = "sfx_footstep_wood"
+	elif active_episode == 3:
+		# Wooden footsteps on Menara 07 stairs & deck (y > 0.35m), dry forest needles/dirt on ground!
+		sfx = "sfx_footstep_wood" if player.global_position.y > 0.35 else "sfx_footstep_dry"
 	sound_mgr.play_2d(sfx, -5.0 if running else -10.5, 0.09)
 
 
@@ -160,11 +191,15 @@ func _on_intro_skipped() -> void:
 		ep1.skip_intro()
 	elif active_episode == 2 and ep2 != null:
 		ep2.skip_intro()
+	elif active_episode == 3 and ep3 != null:
+		ep3.skip_intro()
 
 
 func _on_dialogue_chosen(idx: int) -> void:
 	if active_episode == 1 and ep1 != null:
 		ep1.choose_dialogue(idx)
+	elif active_episode == 3 and ep3 != null:
+		ep3.choose_dialogue(idx)
 
 
 func _on_phone_reply(idx: int) -> void:
@@ -172,6 +207,8 @@ func _on_phone_reply(idx: int) -> void:
 		ep1.choose_phone_reply(idx)
 	elif active_episode == 2 and ep2 != null:
 		ep2.choose_phone_reply(idx)
+	elif active_episode == 3 and ep3 != null:
+		ep3.choose_phone_reply(idx)
 
 
 func _on_phone_toggled() -> void:
@@ -179,6 +216,8 @@ func _on_phone_toggled() -> void:
 		ep1.toggle_phone()
 	elif active_episode == 2 and ep2 != null:
 		ep2.toggle_phone()
+	elif active_episode == 3 and ep3 != null:
+		ep3.toggle_phone()
 
 
 func _on_interact() -> void:
@@ -186,6 +225,8 @@ func _on_interact() -> void:
 		ep1.trigger_interact()
 	elif active_episode == 2 and ep2 != null:
 		ep2.trigger_interact()
+	elif active_episode == 3 and ep3 != null:
+		ep3.trigger_interact()
 
 
 func _on_retry_checkpoint() -> void:
@@ -193,6 +234,8 @@ func _on_retry_checkpoint() -> void:
 		ep1.retry_act3_checkpoint()
 	elif active_episode == 2 and ep2 != null:
 		ep2.retry_act3_checkpoint()
+	elif active_episode == 3 and ep3 != null:
+		ep3.retry_act3_checkpoint()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -204,6 +247,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				ep1.close_document()
 			elif active_episode == 2 and ep2 != null:
 				ep2.close_document()
+			elif active_episode == 3 and ep3 != null:
+				ep3.close_document()
 		elif hud.cctv_open and ep1 != null:
 			ep1.close_cctv()
 		elif hud.peephole_open and ep2 != null:
@@ -224,8 +269,9 @@ func _process(delta: float) -> void:
 		_process_preview_capture(delta)
 		return
 
-	# Feed mobile touch inputs to PlayerController
+	# Feed mobile touch inputs (including auto-sprint!) to PlayerController
 	player.virtual_move = hud.touch_move_vec
+	player.virtual_sprint = hud.touch_sprint
 	player.virtual_breath = hud.touch_holding_breath
 	var t_look := hud.consume_touch_look()
 	if t_look.length_squared() > 0.0001:
@@ -248,6 +294,8 @@ func _process(delta: float) -> void:
 		ep1.update_episode(delta)
 	elif active_episode == 2 and ep2 != null:
 		ep2.update_episode(delta)
+	elif active_episode == 3 and ep3 != null:
+		ep3.update_episode(delta)
 
 
 func _process_preview_capture(delta: float) -> void:
@@ -257,6 +305,8 @@ func _process_preview_capture(delta: float) -> void:
 			store_world.update_environment(delta, ep1.power_on if ep1 else true, true, false)
 		if kost_world != null:
 			kost_world.update_environment(delta, true, true, false)
+		if lookout_world != null:
+			lookout_world.update_environment(delta)
 		return
 
 	var out_dir := "res://_preview_shots/"
@@ -342,6 +392,52 @@ func _process_preview_capture(delta: float) -> void:
 			_capture_step = 6
 		6:
 			_save_shot("shot6_ep2_laptop_touch_ui.png")
+			# Shot 7: Episode 3 Dusk Forest — Menara Pantau 07 Fire Tower + Ranger 4x4 Pickup + New Ergonomic Large Circular Joystick!
+			_mount_episode3()
+			lookout_world.set_time_of_day("dusk")
+			hud.show_title(false)
+			hud.touch_enabled = true
+			hud.set_phone_button_label("RADIO")
+			hud.set_phone_unread(true, "VHF Ch.07 — Bima (Menara 08)")
+			hud._sync_hud_state()
+			hud.set_clock("17:15 WIB  |  MENARA 07  |  BUKTI 1/3")
+			hud.set_objective("Babak 1: Naik tangga kayu Menara Pantau 07 & cek Radio VHF.")
+			hud.show_subtitle("Senja di Cagar Hutan Gunung Rangga... Menara Pantau 07 berdiri di tengah pinus.", 9.0)
+			player.set_spawn(Vector3(1.8, 0.0, 17.8), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(0.4, 4.4, 0.0), 1.0, 100.0)
+			_capture_timer = 0.35
+			_capture_step = 7
+		7:
+			_save_shot("shot7_ep3_lookout_tower_dusk.png")
+			# Shot 8: Episode 3 Midnight Ritual from Menara 07 Cabin — Fire Finder, 35mm Camera, Deer Skull Altar & 4 Robed Cultists!
+			lookout_world.set_time_of_day("ritual")
+			lookout_world.ritual_group.visible = true
+			lookout_world.skull_omen_group.visible = true
+			hud.touch_enabled = false
+			hud._sync_hud_state()
+			hud.set_clock("01:20 WIB  |  MENARA 07  |  BUKTI 3/3")
+			hud.set_objective("Babak 4: Lihat ke Jendela Utara Menara 07 & POTRET RITUAL [E]!")
+			hud.show_subtitle("Empat sosok berjubah bertopeng tulang rusa mengelilingi altar api di Bukit Tua Utara!!", 9.0)
+			player.set_camera_item_visible(true)
+			player.set_spawn(Vector3(0.0, 6.0, -0.7), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(0.0, 1.3, -29.0), 1.0, 100.0)
+			_capture_timer = 0.35
+			_capture_step = 8
+		8:
+			_save_shot("shot8_ep3_ritual_cultists.png")
+			# Shot 9: Episode 3 Close-Up of Abandoned Campfire + Deer Skull Omen & Cultist Ritual Altar!
+			player.set_camera_item_visible(false)
+			player.set_flashlight(true, 4.8)
+			hud.set_clock("01:25 WIB  |  ALTAR BUKIT TUA  |  BUKTI 3/3")
+			hud.set_objective("Jangan mendekat! Mereka menyadari kilat kameramu!")
+			hud.show_subtitle("Empat pengikut berjubah menoleh serentak ke arah Menara Pantau 07...", 9.0)
+			lookout_world.snap_cultists_toward_tower()
+			player.set_spawn(Vector3(0.0, 0.0, -22.2), 0.0, 0.0)
+			player.set_camera_cutscene_look(Vector3(0.0, 1.4, -29.6), 1.0, 100.0)
+			_capture_timer = 0.35
+			_capture_step = 9
+		9:
+			_save_shot("shot9_ep3_cultist_closeup.png")
 			get_tree().quit(0)
 
 

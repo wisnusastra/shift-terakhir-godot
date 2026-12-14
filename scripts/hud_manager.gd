@@ -90,14 +90,26 @@ var touch_root: Control
 var touch_enabled := false
 var _joy_touch_id := -1
 var _joy_origin := Vector2.ZERO
-var _joy_knob: ColorRect
-var _joy_bg: ColorRect
+var _joy_rest_pos := Vector2.ZERO
+var _joy_bg: Panel
+var _joy_knob: Panel
+var _joy_bg_style: StyleBoxFlat
+var _joy_knob_style: StyleBoxFlat
 var _look_touch_id := -1
 var _look_last := Vector2.ZERO
 var touch_move_vec := Vector2.ZERO
+var touch_sprint := false
 var touch_look_delta := Vector2.ZERO
 var touch_holding_breath := false
+var _btn_int: Button
+var _btn_crouch: Button
+var _btn_phone: Button
 var _btn_breath: Button
+
+# Episode 3 camera flash blinding overlay
+var _flash_rect: ColorRect
+var _flash_alpha := 0.0
+var _phone_hint_name := "HP"
 
 var _volume := 0.82
 var _sensitivity := 1.0
@@ -119,6 +131,12 @@ func _ready() -> void:
 	vhs_mat.shader = load("res://shaders/vhs_f2f.gdshader")
 	vhs_rect.material = vhs_mat
 	vhs_layer.add_child(vhs_rect)
+
+	_flash_rect = ColorRect.new()
+	_flash_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_flash_rect.color = Color(1.0, 0.99, 0.96, 0.0)
+	_flash_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_flash_rect)
 
 	_build_gameplay_hud()
 	_build_peek_and_breath()
@@ -343,58 +361,86 @@ func _build_touch_controls() -> void:
 	touch_root.visible = false
 	add_child(touch_root)
 
-	# Visual joystick ring (bottom-left inside safe area)
-	_joy_bg = ColorRect.new()
+	# Ergonomic LARGE circular virtual thumbstick shifted comfortably inward from left bezel!
+	# Size: 176x176 outer ring, 74x74 circular thumb knob, directional chevrons, sprint rim highlight!
+	_joy_bg = Panel.new()
 	_joy_bg.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_joy_bg.offset_left = sx
-	_joy_bg.offset_top = -176
-	_joy_bg.offset_right = sx + 132
-	_joy_bg.offset_bottom = -44
-	_joy_bg.color = Color(0.9, 0.92, 0.9, 0.14)
+	var joy_left := sx + 56.0
+	_joy_bg.offset_left = joy_left
+	_joy_bg.offset_top = -214.0
+	_joy_bg.offset_right = joy_left + 176.0
+	_joy_bg.offset_bottom = -38.0
+	_joy_bg_style = StyleBoxFlat.new()
+	_joy_bg_style.bg_color = Color(0.08, 0.10, 0.12, 0.34)
+	_joy_bg_style.border_color = Color(0.92, 0.94, 0.88, 0.42)
+	_joy_bg_style.set_border_width_all(2)
+	_joy_bg_style.set_corner_radius_all(88)
+	_joy_bg.add_theme_stylebox_override("panel", _joy_bg_style)
 	_joy_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	touch_root.add_child(_joy_bg)
 
-	_joy_knob = ColorRect.new()
-	_joy_knob.size = Vector2(44, 44)
-	_joy_knob.position = Vector2(44, 44)
-	_joy_knob.color = Color(0.95, 0.93, 0.85, 0.48)
+	# Subtle N/S/E/W directional guide dots inside the circular ring
+	for dir_lbl_cfg in [
+		["▲", Vector2(78, 8)],
+		["▼", Vector2(78, 146)],
+		["◀", Vector2(10, 77)],
+		["▶", Vector2(148, 77)],
+	]:
+		var dl := Label.new()
+		dl.text = dir_lbl_cfg[0]
+		dl.position = dir_lbl_cfg[1]
+		dl.add_theme_font_size_override("font_size", 14)
+		dl.add_theme_color_override("font_color", Color(0.92, 0.92, 0.86, 0.44))
+		dl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_joy_bg.add_child(dl)
+
+	_joy_knob = Panel.new()
+	_joy_knob.size = Vector2(74, 74)
+	_joy_knob.position = Vector2(51, 51)
+	_joy_knob_style = StyleBoxFlat.new()
+	_joy_knob_style.bg_color = Color(0.96, 0.94, 0.86, 0.56)
+	_joy_knob_style.border_color = Color(1.0, 0.98, 0.92, 0.85)
+	_joy_knob_style.set_border_width_all(2)
+	_joy_knob_style.set_corner_radius_all(37)
+	_joy_knob.add_theme_stylebox_override("panel", _joy_knob_style)
 	_joy_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_joy_bg.add_child(_joy_knob)
 
-	# Right action buttons laid out in a clean 2x2 grid (guaranteed zero button overlap!)
-	var btn_int := _make_button("INTERAKSI", Color(0.16, 0.28, 0.20, 0.84), Color(0.42, 0.72, 0.50, 0.85), 13)
-	btn_int.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	btn_int.offset_left = -(118.0 + sx)
-	btn_int.offset_right = -sx
-	btn_int.offset_top = -156
-	btn_int.offset_bottom = -104
-	btn_int.pressed.connect(func(): interact_pressed.emit())
-	touch_root.add_child(btn_int)
+	# Right action buttons laid out in a clean ergonomic 2x2 grid (spaced inward from right bezel too!)
+	var rx := sx + 22.0
+	_btn_int = _make_button("INTERAKSI", Color(0.16, 0.30, 0.21, 0.88), Color(0.46, 0.78, 0.54, 0.88), 14)
+	_btn_int.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_btn_int.offset_left = -(132.0 + rx)
+	_btn_int.offset_right = -rx
+	_btn_int.offset_top = -170
+	_btn_int.offset_bottom = -112
+	_btn_int.pressed.connect(func(): interact_pressed.emit())
+	touch_root.add_child(_btn_int)
 
-	var btn_crouch := _make_button("JONGKOK", Color(0.14, 0.16, 0.20, 0.84), Color(0.45, 0.5, 0.56, 0.85), 13)
-	btn_crouch.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	btn_crouch.offset_left = -(118.0 + sx)
-	btn_crouch.offset_right = -sx
-	btn_crouch.offset_top = -92
-	btn_crouch.offset_bottom = -42
-	btn_crouch.pressed.connect(func(): crouch_pressed.emit())
-	touch_root.add_child(btn_crouch)
+	_btn_crouch = _make_button("JONGKOK", Color(0.14, 0.16, 0.20, 0.86), Color(0.45, 0.5, 0.56, 0.85), 13)
+	_btn_crouch.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_btn_crouch.offset_left = -(132.0 + rx)
+	_btn_crouch.offset_right = -rx
+	_btn_crouch.offset_top = -98
+	_btn_crouch.offset_bottom = -44
+	_btn_crouch.pressed.connect(func(): crouch_pressed.emit())
+	touch_root.add_child(_btn_crouch)
 
-	var btn_phone := _make_button("HP", Color(0.12, 0.22, 0.30, 0.86), Color(0.38, 0.62, 0.78, 0.85), 14)
-	btn_phone.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	btn_phone.offset_left = -(206.0 + sx)
-	btn_phone.offset_right = -(130.0 + sx)
-	btn_phone.offset_top = -92
-	btn_phone.offset_bottom = -42
-	btn_phone.pressed.connect(func(): phone_toggled.emit())
-	touch_root.add_child(btn_phone)
+	_btn_phone = _make_button("HP", Color(0.12, 0.22, 0.30, 0.88), Color(0.38, 0.62, 0.78, 0.85), 14)
+	_btn_phone.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_btn_phone.offset_left = -(232.0 + rx)
+	_btn_phone.offset_right = -(144.0 + rx)
+	_btn_phone.offset_top = -98
+	_btn_phone.offset_bottom = -44
+	_btn_phone.pressed.connect(func(): phone_toggled.emit())
+	touch_root.add_child(_btn_phone)
 
-	_btn_breath = _make_button("TAHAN\nNAPAS", Color(0.36, 0.12, 0.12, 0.90), Color(0.82, 0.34, 0.34, 0.9), 12)
+	_btn_breath = _make_button("TAHAN\nNAPAS", Color(0.38, 0.12, 0.12, 0.92), Color(0.86, 0.36, 0.36, 0.9), 12)
 	_btn_breath.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_btn_breath.offset_left = -(226.0 + sx)
-	_btn_breath.offset_right = -(130.0 + sx)
-	_btn_breath.offset_top = -156
-	_btn_breath.offset_bottom = -104
+	_btn_breath.offset_left = -(242.0 + rx)
+	_btn_breath.offset_right = -(144.0 + rx)
+	_btn_breath.offset_top = -170
+	_btn_breath.offset_bottom = -112
 	_btn_breath.button_down.connect(func(): touch_holding_breath = true)
 	_btn_breath.button_up.connect(func(): touch_holding_breath = false)
 	_btn_breath.visible = false
@@ -711,6 +757,10 @@ func _build_title_screen() -> void:
 	btn_ep2.pressed.connect(func(): episode_selected.emit(2))
 	vb.add_child(btn_ep2)
 
+	var btn_ep3 := _make_button("EPISODE 3 — MENARA PANTAU 07: HUTAN LARANGAN (17:15 WIB)", Color(0.15, 0.28, 0.16, 0.96), Color(0.52, 0.80, 0.46), 15)
+	btn_ep3.pressed.connect(func(): episode_selected.emit(3))
+	vb.add_child(btn_ep3)
+
 	var sep := HSeparator.new()
 	vb.add_child(sep)
 
@@ -866,20 +916,58 @@ func _sync_hud_state() -> void:
 	touch_root.visible = touch_enabled and not modal_open
 	btn_pause_top.visible = touch_enabled and not modal_open
 	if modal_open:
-		_joy_touch_id = -1
-		_look_touch_id = -1
-		touch_move_vec = Vector2.ZERO
-		touch_holding_breath = false
-		if _joy_knob != null:
-			_joy_knob.position = Vector2(44, 44)
+		_reset_touch_state()
+
+
+func _reset_touch_state() -> void:
+	_joy_touch_id = -1
+	_look_touch_id = -1
+	touch_move_vec = Vector2.ZERO
+	touch_sprint = false
+	touch_holding_breath = false
+	_reset_joy_visual()
+
+
+func _reset_joy_visual() -> void:
+	if _joy_bg != null:
+		var sx := _safe_x()
+		var joy_left := sx + 56.0
+		_joy_bg.offset_left = joy_left
+		_joy_bg.offset_top = -214.0
+		_joy_bg.offset_right = joy_left + 176.0
+		_joy_bg.offset_bottom = -38.0
+	if _joy_knob != null:
+		_joy_knob.position = Vector2(51, 51)
+	if _joy_bg_style != null:
+		_joy_bg_style.border_color = Color(0.92, 0.94, 0.88, 0.42)
+
+
+func set_phone_button_label(lbl: String) -> void:
+	_phone_hint_name = lbl
+	if _btn_phone != null:
+		_btn_phone.text = lbl
+	_refresh_phone_badge()
+
+
+func trigger_camera_flash() -> void:
+	_flash_alpha = 0.96
+	if _flash_rect != null:
+		_flash_rect.color = Color(1.0, 0.99, 0.96, _flash_alpha)
+
+
+func _is_point_on_touch_button(pt: Vector2) -> bool:
+	for b in [_btn_int, _btn_crouch, _btn_phone, _btn_breath, btn_pause_top]:
+		if b != null and b.visible and b.get_global_rect().grow(10.0).has_point(pt):
+			return true
+	return false
 
 
 func _refresh_phone_badge() -> void:
 	if _phone_unread:
-		phone_badge.text = "● PESAN BARU" if touch_enabled else "● PESAN BARU [TAB / P]"
+		phone_badge.text = ("● PESAN BARU" if _phone_hint_name == "HP" else "● RADIO MASUK") if touch_enabled else ("● PESAN BARU [TAB / P]" if _phone_hint_name == "HP" else "● RADIO MASUK [TAB / P]")
 		phone_badge.add_theme_color_override("font_color", Color(0.98, 0.42, 0.40))
 	else:
-		phone_badge.text = "" if touch_enabled else "[TAB / P] HP"
+		phone_badge.text = "" if touch_enabled else ("[TAB / P] " + _phone_hint_name)
 		phone_badge.add_theme_color_override("font_color", Color(0.75, 0.86, 0.92, 0.85))
 
 
@@ -888,6 +976,11 @@ func _process(delta: float) -> void:
 	vhs_mat.set_shader_parameter("glitch_intensity", _glitch)
 	vhs_mat.set_shader_parameter("danger_intensity", _danger)
 
+	if _flash_alpha > 0.0:
+		_flash_alpha = maxf(0.0, _flash_alpha - delta * 2.2)
+		if _flash_rect != null:
+			_flash_rect.color = Color(1.0, 0.99, 0.96, _flash_alpha)
+
 	if _subtitle_timer > 0.0:
 		_subtitle_timer -= delta
 		if _subtitle_timer <= 0.0:
@@ -895,35 +988,60 @@ func _process(delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# Multi-touch joystick (left 42% of screen) & touch-look (right 58%)
+	# Multi-touch ergonomic floating joystick (left 44% of screen) & button-safe touch-look (right 56%)
 	if touch_enabled and touch_root.visible and not phone_open and not dialogue_open and not cctv_open and not peephole_open and not doc_open:
-		var vp_w := get_viewport().get_visible_rect().size.x
+		var vp := get_viewport().get_visible_rect().size
 		if event is InputEventScreenTouch:
 			var st := event as InputEventScreenTouch
 			if st.pressed:
-				if st.position.x < vp_w * 0.42 and _joy_touch_id == -1:
+				if _is_point_on_touch_button(st.position):
+					return
+				if st.position.x < vp.x * 0.44 and _joy_touch_id == -1:
 					_joy_touch_id = st.index
-					_joy_origin = st.position
-				elif st.position.x >= vp_w * 0.42 and _look_touch_id == -1:
+					# Clamp floating joystick anchor inside comfortable margins so dragging left never hits screen edge!
+					var sx := _safe_x()
+					var clamped := Vector2(
+						clampf(st.position.x, sx + 96.0, vp.x * 0.40),
+						clampf(st.position.y, vp.y * 0.42, vp.y - 98.0)
+					)
+					_joy_origin = clamped
+					if _joy_bg != null:
+						_joy_bg.offset_left = clamped.x - 88.0
+						_joy_bg.offset_right = clamped.x + 88.0
+						_joy_bg.offset_top = clamped.y - vp.y - 88.0
+						_joy_bg.offset_bottom = clamped.y - vp.y + 88.0
+					_joy_knob.position = Vector2(51, 51)
+				elif st.position.x >= vp.x * 0.44 and _look_touch_id == -1:
 					_look_touch_id = st.index
 					_look_last = st.position
 			else:
 				if st.index == _joy_touch_id:
 					_joy_touch_id = -1
 					touch_move_vec = Vector2.ZERO
-					_joy_knob.position = Vector2(44, 44)
+					touch_sprint = false
+					_reset_joy_visual()
 				elif st.index == _look_touch_id:
 					_look_touch_id = -1
 		elif event is InputEventScreenDrag:
 			var sd := event as InputEventScreenDrag
 			if sd.index == _joy_touch_id:
-				var delta_v: Vector2 = (sd.position - _joy_origin) / 52.0
-				if delta_v.length() > 1.0:
-					delta_v = delta_v.normalized()
-				touch_move_vec = delta_v
-				_joy_knob.position = Vector2(44, 44) + delta_v * 38.0
+				var raw_v: Vector2 = (sd.position - _joy_origin) / 64.0
+				var mag := raw_v.length()
+				if mag < 0.10:
+					touch_move_vec = Vector2.ZERO
+					touch_sprint = false
+					_joy_knob.position = Vector2(51, 51)
+					_joy_bg_style.border_color = Color(0.92, 0.94, 0.88, 0.42)
+				else:
+					var clamped_v := raw_v / maxf(1.0, mag)
+					var scaled_mag := clampf((mag - 0.10) / 0.90, 0.0, 1.0)
+					touch_move_vec = clamped_v.normalized() * scaled_mag
+					# Pushing joystick to the outer rim automatically engages smooth sprint!
+					touch_sprint = mag >= 0.86 and clamped_v.y < -0.25
+					_joy_knob.position = Vector2(51, 51) + clamped_v * 52.0
+					_joy_bg_style.border_color = Color(0.98, 0.78, 0.36, 0.88) if touch_sprint else Color(0.92, 0.94, 0.88, 0.62)
 			elif sd.index == _look_touch_id:
-				touch_look_delta += (sd.position - _look_last) * 1.5
+				touch_look_delta += (sd.position - _look_last) * 1.45
 				_look_last = sd.position
 
 	# Keyboard shortcuts for phone replies / dialogue choices / intro skip
@@ -1095,6 +1213,12 @@ func render_phone(messages: Array, replies: Array) -> void:
 		var btn := _make_button("[%d] %s" % [i + 1, r_text], Color(0.12, 0.24, 0.32), Color(0.35, 0.58, 0.72), 13)
 		btn.pressed.connect(func(): phone_reply_chosen.emit(idx))
 		phone_replies_box.add_child(btn)
+	call_deferred("_scroll_phone_bottom")
+
+
+func _scroll_phone_bottom() -> void:
+	if phone_scroll != null:
+		phone_scroll.scroll_vertical = int(phone_scroll.get_v_scroll_bar().max_value)
 
 
 func show_dialogue(speaker: String, text: String, options: Array) -> void:

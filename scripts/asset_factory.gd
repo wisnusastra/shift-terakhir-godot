@@ -10,6 +10,8 @@ const PSX_DETAIL_DIR := "res://assets/psx/details/"
 const PSX_PROP_DIR := "res://assets/psx/props/"
 const F2F_DIR := "res://assets/f2f/"
 const F2F_TEX_DIR := "res://assets/f2f/textures/"
+const EP3_DIR := "res://assets/ep3/"
+const EP3_TEX_DIR := "res://assets/ep3/textures/"
 const PSX_SKY_HDR := "res://assets/psx/sky/psx_nightsky.hdr"
 const PSX_DAYSKY_HDR := "res://assets/psx/sky/psx_daysky.hdr"
 const MODEL_DIR := "res://assets/models/"
@@ -70,6 +72,42 @@ static func make_f2f_material(
 	var mat := make_psx_texture_material(F2F_TEX_DIR + tex_filename, uv_scale, roughness, metallic)
 	mat.uv1_triplanar = triplanar
 	return mat
+
+
+static func make_ep3_material(
+	tex_filename: String,
+	uv_scale := Vector3.ONE,
+	roughness := 0.86,
+	metallic := 0.04,
+	triplanar := false
+) -> StandardMaterial3D:
+	var mat := make_psx_texture_material(EP3_TEX_DIR + tex_filename, uv_scale, roughness, metallic)
+	mat.uv1_triplanar = triplanar
+	return mat
+
+
+static func make_glass_material() -> StandardMaterial3D:
+	if _mat_cache.has("__lookout_glass"):
+		return _mat_cache["__lookout_glass"]
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.62, 0.76, 0.85, 0.07)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mat_cache["__lookout_glass"] = mat
+	return mat
+
+
+static func spawn_ep3(rel_path: String, uniform_scale := 1.0) -> Node3D:
+	var full_path := EP3_DIR + rel_path
+	if ResourceLoader.exists(full_path):
+		var scene: PackedScene = load(full_path)
+		if scene != null:
+			var inst := scene.instantiate() as Node3D
+			if inst != null:
+				inst.scale = Vector3.ONE * uniform_scale
+				return inst
+	return Node3D.new()
 
 
 static func make_pbr_material(

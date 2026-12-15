@@ -21,6 +21,7 @@ var _door_angle := 0.0
 var ranger_darman: Node3D
 var ranger_pickup: Node3D
 var warung_truck_node: Node3D
+var _warung_truck_body: StaticBody3D
 var generator_node: Node3D
 var fire_finder_node: Node3D
 var camera_pickup_node: Node3D
@@ -28,9 +29,13 @@ var skull_omen_group: Node3D
 var camp_logbook_node: Node3D
 var ritual_group: Node3D
 var ritual_cultists: Array[Node3D] = []
+var _ritual_flames: Array[Node3D] = []
+var _ritual_cultists_spawned := false
 var stalker_cultist: Node3D
+var _stalker_mesh_spawned := false
 var stalker_anim: AnimationPlayer
 var stalker_torch_light: OmniLight3D
+var stalker_torch_enabled := true
 
 var _flicker_t := 0.0
 var _power_on := true
@@ -84,13 +89,12 @@ func _build_forest_terrain_and_woods() -> void:
 	# Large solid forest floor collider extending South to Roadside Warung Kopi Gunung (z=-55..78)
 	AssetFactory.make_box_collider(self, Vector3(115.0, 0.4, 142.0), Vector3(0.0, -0.20, 12.0), needle_mat, true, false)
 
-	# Main forest dirt road from Roadside Warung (z=70) -> South Gate (z=26) -> Tower (z=0) -> North Camp (z=-26)
-	AssetFactory.make_box_collider(self, Vector3(4.6, 0.03, 100.0), Vector3(0.0, 0.006, 22.0), dirt_mat, false)
+	# Main forest dirt road from Roadside Warung (z=70) -> South Gate (z=26) -> Tower (z=0) -> stops naturally at North Camp (z=-19.5, NOT cutting sharply into ritual clearing!)
+	AssetFactory.make_box_collider(self, Vector3(4.6, 0.03, 91.5), Vector3(0.0, 0.006, 26.25), dirt_mat, false)
 	# Side branch path to Generator Shed (x=-6.8, z=6.5)
 	AssetFactory.make_box_collider(self, Vector3(6.5, 0.03, 2.2), Vector3(-3.8, 0.008, 6.5), dirt_mat, false)
-	# Forest clearing patch around Tower base & Campfire
+	# Organic forest clearing leaf patches around Tower base & North Camp (avoid hard rectangle in front of ritual altar!)
 	AssetFactory.make_box_collider(self, Vector3(13.0, 0.02, 13.0), Vector3(0.0, 0.003, 0.0), leaf_mat, false)
-	AssetFactory.make_box_collider(self, Vector3(12.0, 0.02, 12.0), Vector3(1.5, 0.003, -21.0), leaf_mat, false)
 
 	# Invisible boundary perimeter so player stays inside playable forest corridor & clearings
 	AssetFactory.make_box_collider(self, Vector3(1.0, 6.0, 124.0), Vector3(-16.5, 3.0, 16.0), null, true, false)
@@ -98,10 +102,20 @@ func _build_forest_terrain_and_woods() -> void:
 	AssetFactory.make_box_collider(self, Vector3(36.0, 6.0, 1.0), Vector3(0.0, 3.0, 74.5), null, true, false)
 	AssetFactory.make_box_collider(self, Vector3(36.0, 6.0, 1.0), Vector3(0.0, 3.0, -39.0), null, true, false)
 
-	# DENSE ENCLOSED FOREST CANOPY (Imersa VEG_Pine_B, VEG_DeadTree_B, PSX pine trees, boulders, logs, bushes)
-	# Deterministic placement keeps sightlines clear from Tower -> North Camp -> Ritual Altar while packing sides 360!
+	# GPU-INSTANCED MultiMeshInstance3D FOREST CANOPY (150+ trees, ferns, rocks & logs in ~10 draw calls — instant load & 60 FPS on iPhone!)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7072026
+	var xforms_pine: Array[Transform3D] = []
+	var xforms_dead: Array[Transform3D] = []
+	var xforms_psx_pine: Array[Transform3D] = []
+	var xforms_broadleaf: Array[Transform3D] = []
+	var xforms_deciduous: Array[Transform3D] = []
+	var xforms_fern: Array[Transform3D] = []
+	var xforms_grass: Array[Transform3D] = []
+	var xforms_rock: Array[Transform3D] = []
+	var xforms_log: Array[Transform3D] = []
+	var xforms_bush: Array[Transform3D] = []
+
 	for i in range(96):
 		var angle := (float(i) / 96.0) * TAU + rng.randf_range(-0.08, 0.08)
 		var ring := 1 if i < 38 else (2 if i < 72 else 3)
@@ -119,24 +133,22 @@ func _build_forest_terrain_and_woods() -> void:
 			continue
 		if Vector2(tx - 2.0, tz + 20.5).length() < 5.5:
 			continue
-		var tr: Node3D
+		var yaw_r := deg_to_rad(rng.randf_range(0.0, 360.0))
 		var roll := rng.randf()
 		if roll < 0.58:
-			tr = AssetFactory.spawn_ep3("env/VEG_Pine_B.glb", rng.randf_range(0.95, 1.45))
+			var s := rng.randf_range(0.95, 1.45)
+			xforms_pine.append(Transform3D(Basis(Vector3.UP, yaw_r).scaled(Vector3.ONE * s), Vector3(tx, 0.0, tz)))
 		elif roll < 0.74:
-			tr = AssetFactory.spawn_ep3("env/VEG_DeadTree_B.glb", rng.randf_range(0.85, 1.25))
+			var s := rng.randf_range(0.85, 1.25)
+			xforms_dead.append(Transform3D(Basis(Vector3.UP, yaw_r).scaled(Vector3.ONE * s), Vector3(tx, 0.0, tz)))
 		else:
-			tr = AssetFactory.spawn_psx_prop("tree_pine.glb", rng.randf_range(0.46, 0.64), "A_LOD2")
-		tr.position = Vector3(tx, 0.0, tz)
-		tr.rotation_degrees.y = rng.randf_range(0.0, 360.0)
-		add_child(tr)
+			var s := rng.randf_range(0.46, 0.64)
+			xforms_psx_pine.append(Transform3D(Basis(Vector3.UP, yaw_r).scaled(Vector3.ONE * s), Vector3(tx, 0.0, tz)))
 
 	# Extra dense backdrop wall of tall pines behind the North Ritual Altar so horizon is 100% solid forest
 	for bx in [-26.0, -20.0, -14.0, -8.5, -3.5, 2.5, 8.0, 14.0, 20.0, 26.0]:
-		var bt := AssetFactory.spawn_ep3("env/VEG_Pine_B.glb", rng.randf_range(1.25, 1.65))
-		bt.position = Vector3(bx, 0.0, -39.5 + rng.randf_range(-2.5, 2.5))
-		bt.rotation_degrees.y = bx * 21.0
-		add_child(bt)
+		var s := rng.randf_range(1.25, 1.65)
+		xforms_pine.append(Transform3D(Basis(Vector3.UP, deg_to_rad(bx * 21.0)).scaled(Vector3.ONE * s), Vector3(bx, 0.0, -39.5 + rng.randf_range(-2.5, 2.5))))
 
 	# Rocks, fallen logs, dry bushes & tree stumps along forest trails
 	for rpos in [
@@ -144,10 +156,8 @@ func _build_forest_terrain_and_woods() -> void:
 		Vector3(6.4, 0.0, -9.0), Vector3(-7.4, 0.0, -18.0), Vector3(8.0, 0.0, -23.0),
 		Vector3(-6.5, 0.0, -31.5), Vector3(6.8, 0.0, -31.0),
 	]:
-		var rock := AssetFactory.spawn_ep3("env/RCK_Boulder_M.glb", rng.randf_range(0.85, 1.35))
-		rock.position = rpos
-		rock.rotation_degrees.y = rng.randf_range(0.0, 360.0)
-		add_child(rock)
+		var s := rng.randf_range(0.85, 1.35)
+		xforms_rock.append(Transform3D(Basis(Vector3.UP, deg_to_rad(rng.randf_range(0.0, 360.0))).scaled(Vector3.ONE * s), rpos))
 
 	for lpos in [
 		[Vector3(-6.4, 0.0, 12.0), 32.0],
@@ -155,53 +165,57 @@ func _build_forest_terrain_and_woods() -> void:
 		[Vector3(-5.8, 0.0, -14.0), 65.0],
 		[Vector3(7.2, 0.0, -27.5), 14.0],
 	]:
-		var lg := AssetFactory.spawn_ep3("env/VEG_Log_B.glb", 0.85)
-		lg.position = lpos[0]
-		lg.rotation_degrees.y = float(lpos[1])
-		add_child(lg)
+		xforms_log.append(Transform3D(Basis(Vector3.UP, deg_to_rad(float(lpos[1]))).scaled(Vector3.ONE * 0.85), lpos[0]))
 
 	for bpos in [
 		Vector3(-4.2, 0.0, 21.0), Vector3(4.5, 0.0, 16.0), Vector3(-4.8, 0.0, -4.0),
 		Vector3(4.8, 0.0, -12.0), Vector3(-4.4, 0.0, -22.5), Vector3(6.2, 0.0, -16.5),
 	]:
-		var bush := AssetFactory.spawn_ep3("env/VEG_Bush_Dry.glb", 0.9)
-		bush.position = bpos
-		add_child(bush)
+		xforms_bush.append(Transform3D(Basis().scaled(Vector3.ONE * 0.9), bpos))
 
 	# REAL ALPHA-TEXTURED BROADLEAF OAK, DECIDUOUS TREES, FERNS & DRY GRASS lining the entire forestry highway & clearings!
-	# (Zero untextured cartoon spheres or flat boxes — every leaf & grass card uses real alpha-cutout textures!)
 	for rz in [32.0, 37.0, 42.0, 47.0, 52.0, 57.0, 62.0, 68.0]:
 		for side in [-1.0, 1.0]:
 			if rz >= 59.0 and side < 0.0:
 				continue  # Keep Warung Kopi Gunung clearing open on West side!
 			var idx_pick := (int(rz) + (1 if side > 0.0 else 0)) % 3
-			var t_road: Node3D
+			var tpos := Vector3(side * rng.randf_range(5.8, 9.6), 0.0, rz)
+			var tyaw := deg_to_rad(rng.randf_range(0.0, 360.0))
 			if idx_pick == 0:
-				t_road = AssetFactory.spawn_ep3("custom/ep3_broadleaf_tree.glb", rng.randf_range(0.88, 1.15))
+				xforms_broadleaf.append(Transform3D(Basis(Vector3.UP, tyaw).scaled(Vector3.ONE * rng.randf_range(0.88, 1.15)), tpos))
 			elif idx_pick == 1:
-				t_road = AssetFactory.spawn_ep3("custom/ep3_deciduous_tree.glb", rng.randf_range(0.85, 1.10))
+				xforms_deciduous.append(Transform3D(Basis(Vector3.UP, tyaw).scaled(Vector3.ONE * rng.randf_range(0.85, 1.10)), tpos))
 			else:
-				t_road = AssetFactory.spawn_ep3("env/VEG_Pine_B.glb", rng.randf_range(1.0, 1.35))
-			t_road.position = Vector3(side * rng.randf_range(5.8, 9.6), 0.0, rz)
-			t_road.rotation_degrees.y = rng.randf_range(0.0, 360.0)
-			add_child(t_road)
+				xforms_pine.append(Transform3D(Basis(Vector3.UP, tyaw).scaled(Vector3.ONE * rng.randf_range(1.0, 1.35)), tpos))
 
-			var fern := AssetFactory.spawn_ep3("custom/ep3_fern_clump.glb" if int(rz) % 2 == 0 else "env/VEG_Grass_Dry.glb", rng.randf_range(0.9, 1.35))
-			fern.position = Vector3(side * rng.randf_range(3.0, 4.5), 0.0, rz + rng.randf_range(-1.8, 1.8))
-			fern.rotation_degrees.y = rng.randf_range(0.0, 360.0)
-			add_child(fern)
+			var fpos := Vector3(side * rng.randf_range(3.0, 4.5), 0.0, rz + rng.randf_range(-1.8, 1.8))
+			var fyaw := deg_to_rad(rng.randf_range(0.0, 360.0))
+			var fs := rng.randf_range(0.9, 1.35)
+			if int(rz) % 2 == 0:
+				xforms_fern.append(Transform3D(Basis(Vector3.UP, fyaw).scaled(Vector3.ONE * fs), fpos))
+			else:
+				xforms_grass.append(Transform3D(Basis(Vector3.UP, fyaw).scaled(Vector3.ONE * fs), fpos))
 
-	# Extra alpha-textured forest ferns & dry grass around Menara 07, Generator Shed, and North Camp!
+	# Extra alpha-textured forest ferns around Menara 07, Generator Shed, and North Camp!
 	for fpos in [
 		Vector3(-4.0, 0.0, 10.5), Vector3(-4.4, 0.0, 2.5), Vector3(4.4, 0.0, 4.0),
 		Vector3(4.8, 0.0, -5.5), Vector3(-4.2, 0.0, -10.5), Vector3(3.8, 0.0, -15.5),
 		Vector3(-3.5, 0.0, -19.0), Vector3(5.6, 0.0, -22.5), Vector3(-4.5, 0.0, -25.5),
 		Vector3(4.5, 0.0, -26.5),
 	]:
-		var f_clump := AssetFactory.spawn_ep3("custom/ep3_fern_clump.glb", rng.randf_range(0.95, 1.35))
-		f_clump.position = fpos
-		f_clump.rotation_degrees.y = rng.randf_range(0.0, 360.0)
-		add_child(f_clump)
+		xforms_fern.append(Transform3D(Basis(Vector3.UP, deg_to_rad(rng.randf_range(0.0, 360.0))).scaled(Vector3.ONE * rng.randf_range(0.95, 1.35)), fpos))
+
+	# Commit all 10 foliage/nature species as ultra-fast GPU MultiMeshInstance3D batches!
+	_add_glb_multimesh("env/VEG_Pine_B.glb", xforms_pine)
+	_add_glb_multimesh("env/VEG_DeadTree_B.glb", xforms_dead)
+	_add_glb_multimesh("tree_pine.glb", xforms_psx_pine, true, "A_LOD2")
+	_add_glb_multimesh("custom/ep3_broadleaf_tree.glb", xforms_broadleaf)
+	_add_glb_multimesh("custom/ep3_deciduous_tree.glb", xforms_deciduous)
+	_add_glb_multimesh("custom/ep3_fern_clump.glb", xforms_fern)
+	_add_glb_multimesh("env/VEG_Grass_Dry.glb", xforms_grass)
+	_add_glb_multimesh("env/RCK_Boulder_M.glb", xforms_rock)
+	_add_glb_multimesh("env/VEG_Log_B.glb", xforms_log)
+	_add_glb_multimesh("env/VEG_Bush_Dry.glb", xforms_bush)
 
 	# Wooden utility poles carrying forestry power cable from South Gate -> Generator Shed -> Menara 07!
 	var pole_pts := [Vector3(-4.8, 0.0, 25.0), Vector3(-5.6, 0.0, 15.5), Vector3(-6.8, 0.0, 7.2)]
@@ -212,6 +226,46 @@ func _build_forest_terrain_and_woods() -> void:
 	for i in range(pole_pts.size() - 1):
 		AssetFactory.add_power_wire(self, pole_pts[i] + Vector3(0, 6.2, 0), pole_pts[i + 1] + Vector3(0, 6.2, 0), 0.42)
 	AssetFactory.add_power_wire(self, Vector3(-6.8, 6.0, 7.2), Vector3(-2.3, 6.8, 2.3), 0.35)
+
+
+func _add_glb_multimesh(rel_path: String, transforms: Array[Transform3D], use_psx_prop := false, lod_filter := "") -> void:
+	if transforms.is_empty():
+		return
+	var proto: Node3D = AssetFactory.spawn_psx_prop(rel_path, 1.0, lod_filter) if use_psx_prop else AssetFactory.spawn_ep3(rel_path, 1.0)
+	if proto == null:
+		return
+	var mesh_entries: Array[Dictionary] = []
+	_collect_visible_meshes(proto, Transform3D.IDENTITY, mesh_entries)
+	for entry in mesh_entries:
+		var mi: MeshInstance3D = entry["mi"]
+		var local_xf: Transform3D = entry["xf"]
+		var mmi := MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mi.mesh
+		mm.instance_count = transforms.size()
+		for idx in range(transforms.size()):
+			mm.set_instance_transform(idx, transforms[idx] * local_xf)
+		mmi.multimesh = mm
+		if mi.material_override != null:
+			mmi.material_override = mi.material_override
+		add_child(mmi)
+	proto.free()
+
+
+func _collect_visible_meshes(node: Node, parent_xf: Transform3D, out: Array[Dictionary]) -> void:
+	var xf := parent_xf
+	if node is Node3D:
+		var n3 := node as Node3D
+		if not n3.visible:
+			return
+		xf = parent_xf * n3.transform
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		if mi.mesh != null and mi.visible:
+			out.append({"mi": mi, "xf": xf})
+	for c in node.get_children():
+		_collect_visible_meshes(c, xf, out)
 
 
 func _apply_mat_recursive(node: Node, mat: Material) -> void:
@@ -233,11 +287,20 @@ func _build_roadside_warung() -> void:
 	AssetFactory.make_box_collider(self, Vector3(6.4, 0.16, 6.2), Vector3(-5.2, 2.88, 64.5), roof_mat, false)
 	for pz in [61.8, 67.2]:
 		AssetFactory.make_box_collider(self, Vector3(0.14, 2.8, 0.14), Vector3(-2.4, 1.4, pz), beam_mat)
-	# Serving counter + hot coffee mug + wooden stools + warm lantern + missing poster
+	# Serving counter + glazed stoneware coffee mug + warm lantern + missing poster + wooden bench
 	AssetFactory.make_box_collider(self, Vector3(0.75, 0.96, 3.6), Vector3(-3.55, 0.48, 64.5), wood_cnt)
-	var mug := AssetFactory.spawn_psx_detail("prop_coffee_mug.glb", 1.3)
+	var mug := AssetFactory.spawn_f2f("props/f2f_coffee_mug.glb", 1.15)
 	mug.position = Vector3(-3.35, 0.97, 64.2)
 	add_child(mug)
+	var w_kettle := AssetFactory.spawn_f2f("props/ph_vintage_electric_kettle.glb", 0.92)
+	w_kettle.position = Vector3(-3.45, 0.97, 63.7)
+	w_kettle.rotation_degrees.y = 65.0
+	add_child(w_kettle)
+	var w_chair := AssetFactory.spawn_f2f("props/ph_monobloc_chair.glb", 0.95)
+	w_chair.position = Vector3(-2.65, 0.0, 63.6)
+	w_chair.rotation_degrees.y = -72.0
+	add_child(w_chair)
+	AssetFactory.add_mesh_bounds_collider(self, w_chair, 0.04)
 	var poster := AssetFactory.spawn_ep3("env/PRP_Poster_Missing.glb", 0.45)
 	poster.position = Vector3(-3.98, 1.65, 66.2)
 	poster.rotation_degrees.y = 90.0
@@ -258,6 +321,24 @@ func _build_roadside_warung() -> void:
 	warung_truck_node.rotation_degrees.y = 90.0
 	add_child(warung_truck_node)
 	AssetFactory.add_contact_shadow(warung_truck_node, 4.9, 2.2)
+	# Separate toggleable collider disabled cleanly when player enters 4x4 driving mode!
+	_warung_truck_body = StaticBody3D.new()
+	_warung_truck_body.position = Vector3(0.2, 0.9, 61.5)
+	var wt_col := CollisionShape3D.new()
+	var wt_box := BoxShape3D.new()
+	wt_box.size = Vector3(2.1, 1.8, 4.7)
+	wt_col.shape = wt_box
+	_warung_truck_body.add_child(wt_col)
+	add_child(_warung_truck_body)
+
+
+func set_warung_truck_active(active: bool) -> void:
+	if warung_truck_node != null:
+		warung_truck_node.visible = active
+	if _warung_truck_body != null:
+		for c in _warung_truck_body.get_children():
+			if c is CollisionShape3D:
+				(c as CollisionShape3D).disabled = not active
 
 
 func _build_gatehouse_south() -> void:
@@ -294,15 +375,23 @@ func _build_gatehouse_south() -> void:
 	AssetFactory.make_box_collider(self, Vector3(0.10, 0.12, 3.8), Vector3(2.4, 1.1, 22.8), gate_red, false)
 	AssetFactory.make_box_collider(self, Vector3(0.11, 0.13, 1.2), Vector3(2.4, 1.1, 22.8), gate_white, false)
 
-	# Wooden Warning Signboard facing arriving player ("Sektor Utara — Dilarang Lewat >800m")
-	AssetFactory.make_box_collider(self, Vector3(0.14, 1.9, 0.14), Vector3(3.0, 0.95, 23.2), beam_mat)
+	# Wooden Warning Signboard with Real Weathered Indonesian Forestry Warning Placard (post cleanly supports from below!)
+	AssetFactory.make_box_collider(self, Vector3(0.14, 1.32, 0.14), Vector3(3.0, 0.66, 23.2), beam_mat)
 	AssetFactory.make_box_collider(self, Vector3(1.5, 0.85, 0.10), Vector3(3.0, 1.65, 23.2), wood_wall, false)
+	var sign_face := MeshInstance3D.new()
+	var sign_q := QuadMesh.new()
+	sign_q.size = Vector2(1.44, 0.78)
+	sign_face.mesh = sign_q
+	sign_face.position = Vector3(3.0, 1.65, 23.265)
+	sign_face.material_override = AssetFactory.make_psx_texture_material("res://assets/textures/forest_warning_sign.png", Vector3.ONE, 0.82)
+	add_child(sign_face)
 
-	# Gatekeeper Pak Darman (custom Blender rigged Ranger NPC playing Idle!)
+	# Gatekeeper Pak Darman (custom Blender rigged Ranger NPC playing Idle + solid body collider!)
 	ranger_darman = AssetFactory.spawn_ep3("custom/ep3_ranger_darman.glb", 1.0)
 	ranger_darman.position = Vector3(-1.55, 0.0, 25.3)
 	ranger_darman.rotation_degrees.y = 65.0
 	add_child(ranger_darman)
+	AssetFactory.make_box_collider(self, Vector3(0.55, 1.78, 0.55), Vector3(-1.55, 0.89, 25.3), null, true, false)
 	var d_anim := ranger_darman.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	if d_anim != null and d_anim.has_animation("Idle"):
 		d_anim.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
@@ -314,6 +403,7 @@ func _build_gatehouse_south() -> void:
 	gate_suv.rotation_degrees.y = -75.0
 	add_child(gate_suv)
 	AssetFactory.add_contact_shadow(gate_suv, 4.2, 2.2)
+	AssetFactory.add_mesh_bounds_collider(self, gate_suv, 0.06)
 
 	# Player's detailed FanZero 4x4 Pickup parked along the clearing near Menara 07!
 	ranger_pickup = AssetFactory.spawn_f2f("vehicles/fz_pickup.glb", 1.0)
@@ -349,14 +439,16 @@ func _build_generator_shed() -> void:
 	generator_node.position = Vector3(-6.8, 0.14, 6.5)
 	generator_node.rotation_degrees.y = 90.0
 	add_child(generator_node)
+	AssetFactory.add_mesh_bounds_collider(self, generator_node, 0.04)
 
 	var jerry := AssetFactory.spawn_f2f("props/ph_metal_jerrycan.glb", 1.1)
 	jerry.position = Vector3(-6.05, 0.14, 7.15)
 	jerry.rotation_degrees.y = -32.0
 	add_child(jerry)
 
-	var gen_fuse := AssetFactory.spawn_f2f("props/ph_power_box_01.glb", 0.95)
-	gen_fuse.position = Vector3(-7.90, 1.25, 6.5)
+	# Fuse box flush on West generator post (front facing +X, compensating PropRoot -0.177 offset!)
+	var gen_fuse := AssetFactory.spawn_f2f("props/ph_power_box_01.glb", 0.72)
+	gen_fuse.position = Vector3(-7.75, 1.10, 6.5)
 	gen_fuse.rotation_degrees.y = 90.0
 	add_child(gen_fuse)
 
@@ -375,7 +467,12 @@ func _build_fire_lookout_tower() -> void:
 	var wall_ext := AssetFactory.make_ep3_material("I_wood_board_batten.png", Vector3(2.5, 1.0, 1.0), 0.88)
 	var wall_int := AssetFactory.make_ep3_material("I_wood_interior.png", Vector3(2.0, 1.2, 1.0), 0.84)
 	var roof_mat := AssetFactory.make_ep3_material("I_shingle_brown.png", Vector3(3.0, 3.0, 1.0), 0.90)
-	var glass_mat := AssetFactory.make_glass_material()
+	# Crystal-clear unlit cabin window glass (never washes out exterior night view under cabin light!)
+	var glass_mat := StandardMaterial3D.new()
+	glass_mat.albedo_color = Color(0.62, 0.74, 0.84, 0.045)
+	glass_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glass_mat.cull_mode = BaseMaterial3D.CULL_BACK
 	var conc_mat := AssetFactory.make_f2f_material("concrete.png", Vector3(1.0, 1.0, 1.0), 0.88)
 
 	# 1. TOWER SUPPORT STILTS & CROSS-BRACES (4 corner stilts + mid-platform, deck Y = 6.0m!)
@@ -463,28 +560,47 @@ func _build_fire_lookout_tower() -> void:
 	for mx in [-1.1, 0.0, 1.1]:
 		AssetFactory.make_box_collider(self, Vector3(0.08, 1.55, 0.12), Vector3(mx, 7.80, -2.3), beam_mat, false)
 
-	# West wall (full panoramic view over Generator Shed & West Woods)
+	# West wall (full panoramic view over Generator Shed & West Woods + real window mullions & sill!)
 	AssetFactory.make_box_collider(self, Vector3(0.16, 1.05, 4.6), Vector3(-2.3, 6.52, 0.0), wall_ext)
-	AssetFactory.make_box_collider(self, Vector3(0.05, 1.50, 4.4), Vector3(-2.3, 7.80, 0.0), glass_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(0.22, 0.06, 4.6), Vector3(-2.3, 7.06, 0.0), beam_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(0.03, 1.50, 4.4), Vector3(-2.3, 7.80, 0.0), glass_mat, false)
 	AssetFactory.make_box_collider(self, Vector3(0.16, 0.30, 4.6), Vector3(-2.3, 8.70, 0.0), wall_ext, false)
+	for mz in [-1.1, 0.0, 1.1]:
+		AssetFactory.make_box_collider(self, Vector3(0.10, 1.55, 0.07), Vector3(-2.3, 7.80, mz), beam_mat, false)
 
-	# South wall (full panoramic view toward South Gate & Ranger Pickup)
+	# South wall (full panoramic view toward South Gate & Ranger Pickup + real window mullions & sill!)
 	AssetFactory.make_box_collider(self, Vector3(4.6, 1.05, 0.16), Vector3(0.0, 6.52, 2.3), wall_ext)
-	AssetFactory.make_box_collider(self, Vector3(4.4, 1.50, 0.05), Vector3(0.0, 7.80, 2.3), glass_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(4.6, 0.06, 0.22), Vector3(0.0, 7.06, 2.3), beam_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(4.4, 1.50, 0.03), Vector3(0.0, 7.80, 2.3), glass_mat, false)
 	AssetFactory.make_box_collider(self, Vector3(4.6, 0.30, 0.16), Vector3(0.0, 8.70, 2.3), wall_ext, false)
+	for mx in [-1.1, 0.0, 1.1]:
+		AssetFactory.make_box_collider(self, Vector3(0.07, 1.55, 0.10), Vector3(mx, 7.80, 2.3), beam_mat, false)
 
-	# East wall with Entry Door opening at z = -1.6..-0.4 (right beside top of stairs!)
+	# East wall with Entry Door opening at z = -1.6..-0.4 + window mullions!
 	AssetFactory.make_box_collider(self, Vector3(0.16, 1.05, 2.7), Vector3(2.3, 6.52, 0.95), wall_ext)
-	AssetFactory.make_box_collider(self, Vector3(0.05, 1.50, 2.6), Vector3(2.3, 7.80, 0.95), glass_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(0.22, 0.06, 2.7), Vector3(2.3, 7.06, 0.95), beam_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(0.03, 1.50, 2.6), Vector3(2.3, 7.80, 0.95), glass_mat, false)
+	for mz in [0.05, 1.15]:
+		AssetFactory.make_box_collider(self, Vector3(0.10, 1.55, 0.07), Vector3(2.3, 7.80, mz), beam_mat, false)
 	AssetFactory.make_box_collider(self, Vector3(0.16, 2.85, 0.7), Vector3(2.3, 7.42, -1.95), wall_ext)
 	AssetFactory.make_box_collider(self, Vector3(0.16, 0.65, 1.25), Vector3(2.3, 8.52, -1.0), wall_ext, false)
 
-	# Hinged Wooden Lookout Cabin Door (opens outward onto East catwalk!)
+	# Hinged Wooden Lookout Cabin Door with Framed Trim & Sleek Dark-Iron Lever Handle (NOT a chunky yellow brick!)
+	var iron_mat := AssetFactory.make_solid_material(Color(0.16, 0.17, 0.18), 0.38, 0.78)
 	tower_door_pivot = Node3D.new()
 	tower_door_pivot.position = Vector3(2.3, 6.0, -1.58)
 	add_child(tower_door_pivot)
-	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.10, 2.15, 1.12), Vector3(0.0, 1.08, 0.56), wall_int)
-	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.14, 0.12, 0.16), Vector3(0.0, 1.02, 0.96), AssetFactory.make_solid_material(Color(0.75, 0.62, 0.28), 0.3, 0.8), false)
+	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.09, 2.15, 1.12), Vector3(0.0, 1.08, 0.56), wall_int)
+	# Timber door stiles & rails
+	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.11, 2.15, 0.07), Vector3(0.0, 1.08, 0.04), beam_mat, false)
+	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.11, 2.15, 0.07), Vector3(0.0, 1.08, 1.08), beam_mat, false)
+	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.11, 0.08, 1.12), Vector3(0.0, 2.11, 0.56), beam_mat, false)
+	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.11, 0.08, 1.12), Vector3(0.0, 1.02, 0.56), beam_mat, false)
+	# Slim escutcheon backplate + cast-iron lever handle on both interior & exterior sides
+	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.115, 0.15, 0.042), Vector3(0.0, 1.02, 0.98), iron_mat, false)
+	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.18, 0.024, 0.024), Vector3(0.0, 1.04, 0.98), iron_mat, false)
+	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.022, 0.022, 0.12), Vector3(-0.085, 1.04, 0.93), iron_mat, false)
+	AssetFactory.make_box_collider(tower_door_pivot, Vector3(0.022, 0.022, 0.12), Vector3(0.085, 1.04, 0.93), iron_mat, false)
 
 	# Overhanging Pyramid Cabin Roof & Ceiling
 	AssetFactory.make_box_collider(self, Vector3(6.2, 0.24, 6.2), Vector3(0.0, 8.95, 0.0), roof_mat, false)
@@ -493,18 +609,38 @@ func _build_fire_lookout_tower() -> void:
 	AssetFactory.make_box_collider(self, Vector3(4.6, 0.10, 4.6), Vector3(0.0, 8.80, 0.0), wall_int, false)
 
 	# 5. RICH LIVED-IN OBSERVATION CABIN INTERIOR (y = 6.0m!)
-	# Center Osborne Fire Finder + VHF Radio Console!
+	# Center Osborne Fire Finder + Topographic 360° Forest Sector Map Dial + Dark Brass Sight Vanes!
 	fire_finder_node = AssetFactory.spawn_ep3("custom/ep3_fire_finder.glb", 1.0)
 	fire_finder_node.position = Vector3(0.0, 6.0, 0.0)
 	add_child(fire_finder_node)
+	var bronze_mat := AssetFactory.make_solid_material(Color(0.32, 0.26, 0.14), 0.34, 0.80)
+	for bname in ["AlidadeBar", "BrassRing", "SightBack", "SightFront"]:
+		var bn := fire_finder_node.find_child(bname, true, false) as MeshInstance3D
+		if bn != null:
+			bn.material_override = bronze_mat
+	var ff_map := MeshInstance3D.new()
+	var ff_q := QuadMesh.new()
+	ff_q.size = Vector2(0.58, 0.58)
+	ff_map.mesh = ff_q
+	ff_map.position = Vector3(0.0, 1.028, 0.0)
+	ff_map.rotation_degrees.x = -90.0
+	var ff_mat := AssetFactory.make_psx_texture_material("res://assets/textures/fire_finder_map.png", Vector3.ONE, 0.72, 0.08)
+	ff_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ff_map.material_override = ff_mat
+	fire_finder_node.add_child(ff_map)
 	AssetFactory.make_box_collider(self, Vector3(0.95, 1.1, 0.72), Vector3(0.12, 6.55, 0.0), null, true, false)
 
-	# Lookout Desk (West side) + Chair + Vintage 35mm Flash Camera + Oil Lantern + Books
-	AssetFactory.make_box_collider(self, Vector3(0.78, 0.78, 1.65), Vector3(-1.72, 6.39, 0.15), wall_int)
+	# Realistic Multi-Part Wooden Lookout Desk (West side) + Chair + Vintage 35mm Flash Camera + Oil Lantern
+	AssetFactory.make_box_collider(self, Vector3(0.78, 0.78, 1.65), Vector3(-1.72, 6.39, 0.15), null, true, false)
+	AssetFactory.make_box_collider(self, Vector3(0.80, 0.055, 1.66), Vector3(-1.72, 6.752, 0.15), plank_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(0.72, 0.72, 0.44), Vector3(-1.72, 6.36, 0.72), wall_int, false)
+	for lx in [-2.06, -1.38]:
+		AssetFactory.make_box_collider(self, Vector3(0.055, 0.72, 0.055), Vector3(lx, 6.36, -0.62), beam_mat, false)
 	var chair := AssetFactory.spawn_f2f("interior/od_chair.glb", 0.95)
 	chair.position = Vector3(-1.05, 6.0, 0.15)
 	chair.rotation_degrees.y = -95.0
 	add_child(chair)
+	AssetFactory.add_mesh_bounds_collider(self, chair, 0.04)
 
 	camera_pickup_node = AssetFactory.spawn_ep3("custom/ep3_camera_flash.glb", 1.25)
 	camera_pickup_node.position = Vector3(-1.62, 6.79, -0.25)
@@ -538,17 +674,21 @@ func _build_fire_lookout_tower() -> void:
 	tower_shelf.position = Vector3(-1.75, 6.0, 1.82)
 	tower_shelf.rotation_degrees.y = 180.0
 	add_child(tower_shelf)
+	AssetFactory.add_mesh_bounds_collider(self, tower_shelf, 0.04)
 
-	# Real Sculpted Poly Haven CC0 Ranger Bunk Bed (South-East corner — elevated for UNDER-BED HIDING SPOT!)
-	var ph_tower_bed := AssetFactory.spawn_f2f("props/ph_vintage_day_bed.glb", 0.96)
-	ph_tower_bed.position = Vector3(1.50, 6.26, 1.28)
-	ph_tower_bed.rotation_degrees.y = 90.0
-	add_child(ph_tower_bed)
-	AssetFactory.make_box_collider(self, Vector3(1.22, 0.36, 1.80), Vector3(1.50, 6.78, 1.28), null, true, false)
+	# Realistic Wooden Ranger Bunk Bed (f2f_real_bed.glb elevated 0.24m on timber risers for UNDER-BED HIDING SPOT!)
+	var tower_bed := AssetFactory.spawn_f2f("props/f2f_real_bed.glb", 0.88)
+	tower_bed.position = Vector3(1.50, 6.24, 1.24)
+	tower_bed.rotation_degrees.y = 0.0
+	add_child(tower_bed)
+	for rx in [1.02, 1.98]:
+		for rz in [0.44, 2.04]:
+			AssetFactory.make_box_collider(self, Vector3(0.08, 0.26, 0.08), Vector3(rx, 6.13, rz), beam_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(1.16, 0.42, 1.84), Vector3(1.50, 6.72, 1.24), null, true, false)
 
-	# Floor carpet + Real Poly Haven Wall Clock
-	var rug := AssetFactory.spawn_f2f("interior/od_carpet.glb", 0.95)
-	rug.position = Vector3(0.0, 6.085, 0.0)
+	# Floor carpet (flush at y=6.012, zero floating!) + Real Poly Haven Wall Clock
+	var rug := AssetFactory.spawn_f2f("interior/f2f_real_rug.glb", 1.0)
+	rug.position = Vector3(0.0, 6.002, 0.0)
 	add_child(rug)
 
 	var clk := AssetFactory.spawn_f2f("props/ph_wall_clock.glb", 1.0)
@@ -573,10 +713,12 @@ func _build_fire_lookout_tower() -> void:
 	var tower_gallon := AssetFactory.spawn_f2f("props/ph_plastic_bottle_gallon.glb", 1.0)
 	tower_gallon.position = Vector3(1.88, 6.0, -1.85)
 	add_child(tower_gallon)
+	AssetFactory.add_mesh_bounds_collider(self, tower_gallon, 0.03)
 	var tower_box := AssetFactory.spawn_f2f("props/ph_cardboard_box_01.glb", 0.92)
 	tower_box.position = Vector3(-0.85, 6.0, 1.85)
 	tower_box.rotation_degrees.y = 16.0
 	add_child(tower_box)
+	AssetFactory.add_mesh_bounds_collider(self, tower_box, 0.04)
 
 	# Warm Overhead Cabin Light + Oil Lantern Glow
 	cabin_light = OmniLight3D.new()
@@ -665,10 +807,12 @@ func _build_abandoned_camp_north() -> void:
 	tent.position = Vector3(3.8, 0.85, -20.2)
 	tent.rotation_degrees.y = -36.0
 	add_child(tent)
+	AssetFactory.add_mesh_bounds_collider(self, tent, 0.06)
 
 	var firepit := AssetFactory.spawn_ep3("env/PRP_FirePit.glb", 0.72)
 	firepit.position = Vector3(1.1, 0.35, -20.8)
 	add_child(firepit)
+	AssetFactory.add_mesh_bounds_collider(self, firepit, 0.04)
 
 	campfire_light = OmniLight3D.new()
 	campfire_light.position = Vector3(1.1, 0.75, -20.8)
@@ -722,35 +866,90 @@ func _build_ritual_clearing_north() -> void:
 	add_child(ritual_group)
 
 	var stone_mat := AssetFactory.make_ep3_material("I_rock.png", Vector3(2.0, 1.0, 1.0), 0.92)
-	# Stone ritual altar + blazing bonfire + deer skull + melted candles
-	AssetFactory.make_box_collider(ritual_group, Vector3(1.8, 0.85, 1.2), Vector3(0.0, 0.42, -1.8), stone_mat, false)
+	var cloth_mat := AssetFactory.make_solid_material(Color(0.28, 0.045, 0.045), 0.92)
+	# Multi-tiered weathered stone ritual altar (plinth + carved body + overhanging top slab + dark crimson altar cloth!)
+	AssetFactory.make_box_collider(ritual_group, Vector3(2.15, 0.18, 1.45), Vector3(0.0, 0.09, -1.8), stone_mat, false)
+	AssetFactory.make_box_collider(ritual_group, Vector3(1.75, 0.58, 1.12), Vector3(0.0, 0.46, -1.8), stone_mat, true)
+	AssetFactory.make_box_collider(ritual_group, Vector3(1.98, 0.12, 1.30), Vector3(0.0, 0.80, -1.8), stone_mat, false)
+	AssetFactory.make_box_collider(ritual_group, Vector3(0.86, 0.03, 1.34), Vector3(0.0, 0.868, -1.8), cloth_mat, false)
+	AssetFactory.make_box_collider(ritual_group, Vector3(0.84, 0.54, 0.03), Vector3(0.0, 0.59, -1.14), cloth_mat, false)
 	var altar_skull := AssetFactory.spawn_ep3("props/SM_DeerSkull_01.glb", 1.65)
-	altar_skull.position = Vector3(0.0, 0.86, -1.8)
+	altar_skull.position = Vector3(0.0, 0.88, -1.8)
 	ritual_group.add_child(altar_skull)
 	for cx in [-0.65, 0.65]:
 		var cc := AssetFactory.spawn_ep3("props/SM_CandleCluster_01.glb", 1.45)
-		cc.position = Vector3(cx, 0.86, -1.7)
+		cc.position = Vector3(cx, 0.88, -1.7)
 		ritual_group.add_child(cc)
 
-	var bonfire := AssetFactory.spawn_ep3("env/PRP_FirePit.glb", 1.18)
+	var bonfire := AssetFactory.spawn_ep3("env/PRP_FirePit.glb", 1.24)
 	bonfire.position = Vector3(0.0, 0.05, 0.2)
 	ritual_group.add_child(bonfire)
 
-	# Layered organic orange-crimson fire core seated inside the stone firepit
+	# Charred crossed firewood logs inside the stone ring + organic crossed alpha-textured flame tongues + rising ember sparks!
+	var charred_wood := AssetFactory.make_ep3_material("I_wood_beam.png", Vector3(1.0, 1.0, 1.0), 0.94)
+	charred_wood.albedo_color = Color(0.22, 0.16, 0.12)
+	for lrot in [22.0, 82.0, 144.0]:
+		var log_m := MeshInstance3D.new()
+		var lc := CylinderMesh.new()
+		lc.top_radius = 0.065
+		lc.bottom_radius = 0.075
+		lc.height = 0.85
+		log_m.mesh = lc
+		log_m.position = Vector3(0.0, 0.24, 0.2)
+		log_m.rotation_degrees = Vector3(58.0, lrot, 0.0)
+		log_m.material_override = charred_wood
+		ritual_group.add_child(log_m)
+
+	var flame_mat := StandardMaterial3D.new()
+	flame_mat.albedo_texture = load("res://assets/textures/bonfire_flame_sprite.png")
+	flame_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	flame_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	flame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	flame_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	flame_mat.no_depth_test = false
+
+	_ritual_flames.clear()
 	for fcfg in [
-		[Vector3(0.0, 0.56, 0.2), 0.06, 0.42, 0.95, Color(1.0, 0.34, 0.05), 3.6],
-		[Vector3(0.14, 0.46, 0.30), 0.04, 0.26, 0.68, Color(1.0, 0.58, 0.12), 4.2],
-		[Vector3(-0.14, 0.44, 0.12), 0.04, 0.24, 0.62, Color(1.0, 0.42, 0.08), 3.8],
+		[Vector3(0.0, 0.74, 0.2), Vector2(1.18, 1.42), 0.0],
+		[Vector3(0.0, 0.72, 0.2), Vector2(1.12, 1.36), 60.0],
+		[Vector3(0.0, 0.70, 0.2), Vector2(1.08, 1.32), 120.0],
+		[Vector3(0.14, 0.56, 0.26), Vector2(0.74, 0.96), 28.0],
+		[Vector3(-0.14, 0.54, 0.14), Vector2(0.70, 0.90), -34.0],
 	]:
-		var flame_mesh := MeshInstance3D.new()
-		var fm := CylinderMesh.new()
-		fm.top_radius = float(fcfg[1])
-		fm.bottom_radius = float(fcfg[2])
-		fm.height = float(fcfg[3])
-		flame_mesh.mesh = fm
-		flame_mesh.position = fcfg[0]
-		flame_mesh.material_override = AssetFactory.make_solid_material(fcfg[4], 0.2, 0.0, float(fcfg[5]))
-		ritual_group.add_child(flame_mesh)
+		var fquad := MeshInstance3D.new()
+		var fq := QuadMesh.new()
+		fq.size = fcfg[1]
+		fquad.mesh = fq
+		fquad.position = fcfg[0]
+		fquad.rotation_degrees.y = float(fcfg[2])
+		fquad.material_override = flame_mat
+		ritual_group.add_child(fquad)
+		_ritual_flames.append(fquad)
+
+	# Rising glowing ember sparks floating up into the night trees!
+	var embers := GPUParticles3D.new()
+	embers.position = Vector3(0.0, 0.45, 0.2)
+	embers.amount = 36
+	embers.lifetime = 2.2
+	var ep := ParticleProcessMaterial.new()
+	ep.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	ep.emission_sphere_radius = 0.35
+	ep.direction = Vector3(0.0, 1.0, 0.0)
+	ep.spread = 22.0
+	ep.initial_velocity_min = 0.8
+	ep.initial_velocity_max = 1.9
+	ep.gravity = Vector3(0.0, 0.25, 0.0)
+	ep.scale_min = 0.6
+	ep.scale_max = 1.3
+	embers.process_material = ep
+	var em_mesh := BoxMesh.new()
+	em_mesh.size = Vector3(0.025, 0.025, 0.025)
+	var em_mat := StandardMaterial3D.new()
+	em_mat.albedo_color = Color(1.0, 0.58, 0.12)
+	em_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	em_mesh.material = em_mat
+	embers.draw_pass_1 = em_mesh
+	ritual_group.add_child(embers)
 
 	ritual_fire_light = OmniLight3D.new()
 	ritual_fire_light.position = Vector3(0.0, 2.0, 0.2)
@@ -759,7 +958,15 @@ func _build_ritual_clearing_north() -> void:
 	ritual_fire_light.omni_range = 30.0
 	ritual_group.add_child(ritual_fire_light)
 
-	# 4 Mixamo-Rigged Robed Deer-Mask Cultists chanting around the blazing altar!
+	# Cultists are spawned LAZILY when ritual_group becomes visible (saves 8.5 MB skeletal load at Ep3 start on iPhone!)
+	ritual_cultists.clear()
+	_ritual_cultists_spawned = false
+
+
+func _ensure_ritual_cultists() -> void:
+	if _ritual_cultists_spawned or ritual_group == null:
+		return
+	_ritual_cultists_spawned = true
 	ritual_cultists.clear()
 	for cfg in [
 		[Vector3(-2.6, 0.0, 0.8), 70.0],
@@ -781,13 +988,13 @@ func _build_ritual_clearing_north() -> void:
 
 
 func _build_stalker_cultist() -> void:
-	# Active hunter cultist that climbs Menara Pantau 07 during Act 5 climax!
-	stalker_cultist = AssetFactory.spawn_ep3("custom/ep3_cultist_robed.glb", 1.06)
+	# Lightweight container at startup; heavy 2.1 MB skeletal cultist loads LAZILY when Act 5 climax starts!
+	stalker_cultist = Node3D.new()
 	stalker_cultist.position = Vector3(0.0, 0.0, -12.0)
 	stalker_cultist.visible = false
 	add_child(stalker_cultist)
+	_stalker_mesh_spawned = false
 
-	stalker_anim = stalker_cultist.find_child("AnimationPlayer", true, false) as AnimationPlayer
 	stalker_torch_light = OmniLight3D.new()
 	stalker_torch_light.position = Vector3(0.28, 1.55, 0.36)
 	stalker_torch_light.light_color = Color(1.0, 0.44, 0.12)
@@ -796,7 +1003,17 @@ func _build_stalker_cultist() -> void:
 	stalker_cultist.add_child(stalker_torch_light)
 
 
+func _ensure_stalker_cultist() -> void:
+	if _stalker_mesh_spawned or stalker_cultist == null:
+		return
+	_stalker_mesh_spawned = true
+	var mesh_root := AssetFactory.spawn_ep3("custom/ep3_cultist_robed.glb", 1.06)
+	stalker_cultist.add_child(mesh_root)
+	stalker_anim = mesh_root.find_child("AnimationPlayer", true, false) as AnimationPlayer
+
+
 func play_stalker_anim(anim_name: String) -> void:
+	_ensure_stalker_cultist()
 	if stalker_anim != null and stalker_anim.has_animation(anim_name):
 		if stalker_anim.current_animation != anim_name:
 			stalker_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
@@ -804,6 +1021,7 @@ func play_stalker_anim(anim_name: String) -> void:
 
 
 func snap_cultists_toward_tower() -> void:
+	_ensure_ritual_cultists()
 	# Spine-chilling moment right after the 35mm camera flash: all 4 Mixamo cultists stop chanting & stare straight at Menara 07 (+Z)!
 	for c in ritual_cultists:
 		var ap := c.find_child("AnimationPlayer", true, false) as AnimationPlayer
@@ -871,14 +1089,25 @@ func update_environment(delta: float) -> void:
 	if tower_door_pivot != null:
 		tower_door_pivot.rotation.y = _door_angle
 
+	# Lazy-spawn cultists on the exact frame they become visible (keeps Episode 3 iPhone load instant!)
+	if ritual_group != null and ritual_group.visible and not _ritual_cultists_spawned:
+		_ensure_ritual_cultists()
+	if stalker_cultist != null and stalker_cultist.visible and not _stalker_mesh_spawned:
+		_ensure_stalker_cultist()
+
 	# Living firelight & oil lantern flicker!
 	if campfire_light != null:
 		campfire_light.light_energy = 3.0 + sin(_flicker_t * 7.4) * 0.45 + cos(_flicker_t * 13.2) * 0.25
 	if ritual_fire_light != null and ritual_group.visible:
 		ritual_fire_light.light_energy = 9.2 + sin(_flicker_t * 8.1) * 1.4 + cos(_flicker_t * 15.0) * 0.75
+		for fi in range(_ritual_flames.size()):
+			var fl := _ritual_flames[fi]
+			var s_y := 0.92 + sin(_flicker_t * (9.5 + fi * 1.7) + fi * 1.3) * 0.14
+			var s_x := 0.96 + cos(_flicker_t * (7.2 + fi * 1.1)) * 0.08
+			fl.scale = Vector3(s_x, s_y, 1.0)
 	if skull_candle_light != null and skull_omen_group.visible:
 		skull_candle_light.light_energy = 2.2 + sin(_flicker_t * 9.5) * 0.35
 	if desk_lantern_light != null:
 		desk_lantern_light.light_energy = (1.35 if _power_on else 1.85) + sin(_flicker_t * 6.2) * 0.14
 	if stalker_torch_light != null and stalker_cultist.visible:
-		stalker_torch_light.light_energy = 3.5 + sin(_flicker_t * 11.0) * 0.5
+		stalker_torch_light.light_energy = (3.5 + sin(_flicker_t * 11.0) * 0.5) if stalker_torch_enabled else 0.0

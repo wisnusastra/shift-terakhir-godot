@@ -277,31 +277,69 @@ static func add_contact_shadow(parent: Node3D, width: float, depth: float, pos :
 	quad.size = Vector2(width, depth)
 	mi.mesh = quad
 	mi.rotation_degrees.x = -90.0
-	mi.position = Vector3(pos.x, 0.008 + pos.y, pos.z)
+	mi.position = Vector3(pos.x, 0.015 + pos.y, pos.z)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load_tex("contact_shadow.png")
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 0.72)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.render_priority = -1
 	mi.material_override = mat
 	parent.add_child(mi)
 	return mi
 
 
+static func add_mesh_bounds_collider(parent: Node3D, target_node: Node3D, shrink_xz := 0.12, max_height := 4.5) -> StaticBody3D:
+	# Automatically generates an accurate solid BoxShape3D from a spawned GLB's actual mesh bounds!
+	var min_v := Vector3(1e9, 1e9, 1e9)
+	var max_v := Vector3(-1e9, -1e9, -1e9)
+	var found := false
+	var stack: Array[Node] = [target_node]
+	while not stack.is_empty():
+		var cur: Node = stack.pop_back()
+		if cur is MeshInstance3D:
+			var mi := cur as MeshInstance3D
+			if mi.mesh != null:
+				var aabb: AABB = mi.mesh.get_aabb()
+				# Accumulate transform relative to target_node
+				var xform := Transform3D.IDENTITY
+				var walk: Node = mi
+				while walk != null and walk != target_node:
+					if walk is Node3D:
+						xform = (walk as Node3D).transform * xform
+					walk = walk.get_parent()
+				xform = target_node.transform * xform
+				for i in range(8):
+					var p: Vector3 = xform * aabb.get_endpoint(i)
+					min_v = min_v.min(p)
+					max_v = max_v.max(p)
+					found = true
+		for c in cur.get_children():
+			stack.append(c)
+	if not found:
+		return null
+	var sz := max_v - min_v
+	sz.x = maxf(0.20, sz.x - shrink_xz * 2.0)
+	sz.z = maxf(0.20, sz.z - shrink_xz * 2.0)
+	sz.y = clampf(sz.y, 0.35, max_height)
+	var center := Vector3((min_v.x + max_v.x) * 0.5, min_v.y + sz.y * 0.5, (min_v.z + max_v.z) * 0.5)
+	return make_box_collider(parent, sz, center, null, true, false)
+
+
 static func add_room_trim(parent: Node3D, min_x: float, max_x: float, min_z: float, max_z: float, ceil_y := 2.95, col := Color(0.15, 0.11, 0.09)) -> void:
-	# Architectural baseboards (plint lantai) & ceiling crown molding — eliminates bare flat-box look!
-	var trim_mat := make_solid_material(col, 0.65, 0.05)
-	var w := max_x - min_x
-	var d := max_z - min_z
+	# Non-overlapping crown molding only (baseboards omitted across doorways to eliminate Z-fighting flicker!)
+	var trim_mat := make_solid_material(col, 0.72, 0.04)
+	var w := maxf(0.2, (max_x - min_x) - 0.24)
+	var d := maxf(0.2, (max_z - min_z) - 0.34)
 	var cx := (min_x + max_x) * 0.5
 	var cz := (min_z + max_z) * 0.5
-	for y_pos in [0.06, ceil_y - 0.05]:
-		var h := 0.12 if y_pos < 0.5 else 0.08
-		make_box_collider(parent, Vector3(w, h, 0.05), Vector3(cx, y_pos, min_z + 0.11), trim_mat, false, false)
-		make_box_collider(parent, Vector3(w, h, 0.05), Vector3(cx, y_pos, max_z - 0.11), trim_mat, false, false)
-		make_box_collider(parent, Vector3(0.05, h, d), Vector3(min_x + 0.11, y_pos, cz), trim_mat, false, false)
-		make_box_collider(parent, Vector3(0.05, h, d), Vector3(max_x - 0.11, y_pos, cz), trim_mat, false, false)
+	var y_top := ceil_y - 0.045
+	make_box_collider(parent, Vector3(w, 0.07, 0.04), Vector3(cx, y_top, min_z + 0.125), trim_mat, false, false)
+	make_box_collider(parent, Vector3(w, 0.07, 0.04), Vector3(cx, y_top, max_z - 0.125), trim_mat, false, false)
+	make_box_collider(parent, Vector3(0.04, 0.07, d), Vector3(min_x + 0.125, y_top, cz), trim_mat, false, false)
+	make_box_collider(parent, Vector3(0.04, 0.07, d), Vector3(max_x - 0.125, y_top, cz), trim_mat, false, false)
 
 
 static func add_door_frame(parent: Node3D, center_pos: Vector3, width: float, height: float, along_z := false, col := Color(0.16, 0.11, 0.08)) -> void:

@@ -34,7 +34,12 @@ var subtitle_label: Label
 var _subtitle_full := ""
 var _subtitle_chars := 0.0
 var _subtitle_timer := 0.0
-var crosshair: ColorRect
+var _obj_fade_timer := 0.0
+var _rec_blink_t := 0.0
+var _clock_raw := "00:30 WIB"
+var crosshair: Panel
+var _crosshair_idle_style: StyleBoxFlat
+var _crosshair_hover_style: StyleBoxFlat
 var prompt_label: Label
 var btn_pause_top: Button
 
@@ -79,8 +84,28 @@ var doc_title: Label
 var doc_body: Label
 var doc_open := false
 
-# Title, Intro, Loading, Ending, Pause Overlays
+# Brand typography & textures (Thread of Fear — by Wisnu Sastra Wijaya)
+var _font_display: FontVariation
+var _font_mono: FontFile
+var _font_body: FontVariation
+var _font_body_bold: FontVariation
+var _logo_tex: Texture2D
+
+# Title, Splash, Intro, Loading, Ending, Pause Overlays
+var splash_overlay: ColorRect
+var _splash_box: VBoxContainer
+var _splash_active := false
+var _splash_t := 0.0
 var title_overlay: Control
+var _menu_home_view: Control
+var _menu_episodes_view: Control
+var _menu_settings_view: Control
+var _menu_about_view: Control
+var _menu_credits_view: Control
+var _menu_rec_label: Label
+var _vhs_checks: Array[CheckButton] = []
+var _touch_checks: Array[CheckButton] = []
+var _mic_checks: Array[CheckButton] = []
 var intro_overlay: ColorRect
 var intro_label: Label
 var _intro_lock_timer := 0.0
@@ -129,6 +154,7 @@ var _vhs_on := true
 func _ready() -> void:
 	layer = 2
 	touch_enabled = DisplayServer.is_touchscreen_available() or OS.get_name() in ["iOS", "Android"]
+	_load_brand_assets()
 
 	# Layer 1: VHS Shader over 3D scene ONLY (below crisp UI!)
 	vhs_layer = CanvasLayer.new()
@@ -173,12 +199,80 @@ func _ready() -> void:
 	_build_peephole_ui()
 	_build_document_ui()
 	_build_title_screen()
+	_build_splash_screen()
 	_build_intro_screen()
 	_build_loading_screen()
 	_build_ending_screen()
 	_build_pause_screen()
 
 	show_title(true)
+
+
+func _load_brand_assets() -> void:
+	var oswald := load("res://assets/fonts/Oswald-Variable.ttf") as FontFile
+	if oswald != null:
+		_font_display = FontVariation.new()
+		_font_display.base_font = oswald
+		_font_display.variation_opentype = {"wght": 620}
+		_font_display.spacing_glyph = 1
+
+	_font_mono = load("res://assets/fonts/IBMPlexMono-Medium.ttf") as FontFile
+
+	var inter := load("res://assets/fonts/Inter-Variable.ttf") as FontFile
+	if inter != null:
+		_font_body = FontVariation.new()
+		_font_body.base_font = inter
+		_font_body.variation_opentype = {"wght": 420}
+		_font_body_bold = FontVariation.new()
+		_font_body_bold.base_font = inter
+		_font_body_bold.variation_opentype = {"wght": 650}
+
+	_logo_tex = load("res://assets/ui/logo_thread_of_fear.png") as Texture2D
+
+
+func _apply_font(ctrl: Control, font: Font) -> void:
+	if ctrl != null and font != null:
+		ctrl.add_theme_font_override("font", font)
+
+
+func _make_menu_nav_button(label_text: String, tag_text := "", primary := false) -> Button:
+	var b := Button.new()
+	b.text = "  " + label_text + (("    —  " + tag_text) if tag_text != "" else "")
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(360, 46 if primary else 40)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_apply_font(b, _font_display if primary else _font_body_bold)
+	b.add_theme_font_size_override("font_size", 19 if primary else 15)
+	b.add_theme_color_override("font_color", Color(0.96, 0.94, 0.89) if primary else Color(0.84, 0.86, 0.88))
+	b.add_theme_color_override("font_hover_color", Color(1.0, 0.98, 0.94))
+	b.add_theme_color_override("font_pressed_color", Color(0.95, 0.42, 0.40))
+
+	var s_norm := StyleBoxFlat.new()
+	s_norm.bg_color = Color(0.55, 0.11, 0.12, 0.28) if primary else Color(0.06, 0.08, 0.11, 0.46)
+	s_norm.border_color = Color(0.85, 0.21, 0.21, 0.95) if primary else Color(0.28, 0.32, 0.38, 0.45)
+	s_norm.border_width_left = 3 if primary else 2
+	s_norm.border_width_top = 1 if primary else 0
+	s_norm.border_width_right = 1 if primary else 0
+	s_norm.border_width_bottom = 1 if primary else 0
+	s_norm.set_corner_radius_all(4)
+	s_norm.content_margin_left = 14
+	s_norm.content_margin_right = 14
+	s_norm.content_margin_top = 8
+	s_norm.content_margin_bottom = 8
+
+	var s_hov := s_norm.duplicate() as StyleBoxFlat
+	s_hov.bg_color = Color(0.72, 0.14, 0.15, 0.44) if primary else Color(0.14, 0.17, 0.22, 0.78)
+	s_hov.border_color = Color(0.96, 0.28, 0.26, 1.0)
+	s_hov.border_width_left = 4
+
+	var s_prs := s_hov.duplicate() as StyleBoxFlat
+	s_prs.bg_color = Color(0.45, 0.08, 0.09, 0.65)
+
+	b.add_theme_stylebox_override("normal", s_norm)
+	b.add_theme_stylebox_override("hover", s_hov)
+	b.add_theme_stylebox_override("pressed", s_prs)
+	b.add_theme_stylebox_override("focus", s_hov)
+	return b
 
 
 func _make_style(bg: Color, border := Color(0, 0, 0, 0), radius := 6, pad := 10) -> StyleBoxFlat:
@@ -226,8 +320,9 @@ func _build_gameplay_hud() -> void:
 	add_child(top_left_hud)
 
 	rec_label = Label.new()
-	rec_label.add_theme_font_size_override("font_size", 15)
-	rec_label.add_theme_color_override("font_color", Color(0.94, 0.28, 0.28, 0.94))
+	_apply_font(rec_label, _font_mono)
+	rec_label.add_theme_font_size_override("font_size", 13)
+	rec_label.add_theme_color_override("font_color", Color(0.94, 0.28, 0.28, 0.86))
 	rec_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	rec_label.add_theme_constant_override("shadow_offset_x", 1)
 	rec_label.add_theme_constant_override("shadow_offset_y", 1)
@@ -236,9 +331,10 @@ func _build_gameplay_hud() -> void:
 	top_left_hud.add_child(rec_label)
 
 	objective_label = Label.new()
+	_apply_font(objective_label, _font_body)
 	objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	objective_label.add_theme_font_size_override("font_size", 14)
-	objective_label.add_theme_color_override("font_color", Color(0.86, 0.90, 0.86, 0.92))
+	objective_label.add_theme_font_size_override("font_size", 13)
+	objective_label.add_theme_color_override("font_color", Color(0.88, 0.91, 0.88, 0.92))
 	objective_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.92))
 	objective_label.add_theme_constant_override("shadow_offset_x", 1)
 	objective_label.add_theme_constant_override("shadow_offset_y", 1)
@@ -282,14 +378,26 @@ func _build_gameplay_hud() -> void:
 	btn_pause_top.visible = touch_enabled
 	pause_row.add_child(btn_pause_top)
 
-	# Crosshair dot
-	crosshair = ColorRect.new()
+	# Subtle Fears-to-Fathom circular crosshair dot (4x4 soft dot idle, 8x8 warm ring on interactable!)
+	_crosshair_idle_style = StyleBoxFlat.new()
+	_crosshair_idle_style.bg_color = Color(0.96, 0.96, 0.92, 0.52)
+	_crosshair_idle_style.border_color = Color(0.0, 0.0, 0.0, 0.45)
+	_crosshair_idle_style.set_border_width_all(1)
+	_crosshair_idle_style.set_corner_radius_all(8)
+
+	_crosshair_hover_style = StyleBoxFlat.new()
+	_crosshair_hover_style.bg_color = Color(0.98, 0.92, 0.56, 0.92)
+	_crosshair_hover_style.border_color = Color(0.08, 0.06, 0.02, 0.78)
+	_crosshair_hover_style.set_border_width_all(1)
+	_crosshair_hover_style.set_corner_radius_all(8)
+
+	crosshair = Panel.new()
 	crosshair.set_anchors_preset(Control.PRESET_CENTER)
-	crosshair.offset_left = -3
-	crosshair.offset_top = -3
-	crosshair.offset_right = 3
-	crosshair.offset_bottom = 3
-	crosshair.color = Color(0.95, 0.95, 0.90, 0.78)
+	crosshair.offset_left = -2
+	crosshair.offset_top = -2
+	crosshair.offset_right = 2
+	crosshair.offset_bottom = 2
+	crosshair.add_theme_stylebox_override("panel", _crosshair_idle_style)
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(crosshair)
 
@@ -741,68 +849,715 @@ func _build_title_screen() -> void:
 	title_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(title_overlay)
 
-	var shade := ColorRect.new()
-	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.color = Color(0.02, 0.03, 0.04, 0.52)
-	title_overlay.add_child(shade)
+	# Cinematic left-to-right obsidian gradient scrim so live 3D street shines clearly on the right!
+	var scrim := TextureRect.new()
+	scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scrim.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	scrim.stretch_mode = TextureRect.STRETCH_SCALE
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.42, 0.78, 1.0])
+	grad.colors = PackedColorArray([
+		Color(0.02, 0.026, 0.035, 0.94),
+		Color(0.02, 0.028, 0.038, 0.76),
+		Color(0.02, 0.028, 0.038, 0.24),
+		Color(0.02, 0.026, 0.035, 0.48),
+	])
+	var gtex := GradientTexture2D.new()
+	gtex.gradient = grad
+	gtex.width = 512
+	gtex.height = 16
+	gtex.fill_from = Vector2(0.0, 0.5)
+	gtex.fill_to = Vector2(1.0, 0.5)
+	scrim.texture = gtex
+	title_overlay.add_child(scrim)
 
-	var panel := PanelContainer.new()
-	panel.anchor_left = 0.0
-	panel.anchor_right = 0.0
-	panel.anchor_top = 0.12
-	panel.anchor_bottom = 0.88
-	panel.offset_left = 54
-	panel.offset_right = 544
-	panel.offset_top = 0
-	panel.offset_bottom = 0
-	panel.add_theme_stylebox_override("panel", _make_style(Color(0.04, 0.05, 0.07, 0.86), Color(0.32, 0.34, 0.32, 0.55), 10, 24))
-	title_overlay.add_child(panel)
+	var sx := _safe_x()
+
+	# ==================== 1. MAIN MENU HOME VIEW ====================
+	_menu_home_view = Control.new()
+	_menu_home_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	title_overlay.add_child(_menu_home_view)
+
+	# Top-Left Archival Camcorder Bar
+	_menu_rec_label = Label.new()
+	_menu_rec_label.anchor_left = 0.0
+	_menu_rec_label.anchor_top = 0.0
+	_menu_rec_label.offset_left = sx + 18.0
+	_menu_rec_label.offset_top = 22.0
+	_menu_rec_label.offset_right = 680.0
+	_menu_rec_label.offset_bottom = 44.0
+	_apply_font(_menu_rec_label, _font_mono)
+	_menu_rec_label.add_theme_font_size_override("font_size", 12)
+	_menu_rec_label.add_theme_color_override("font_color", Color(0.88, 0.28, 0.28, 0.92))
+	_menu_rec_label.text = "● REC  ARCHIVE v2.1   |   REAL STORIES FROM SOCIAL MEDIA SURVEYS"
+	_menu_home_view.add_child(_menu_rec_label)
+
+	# Left Editorial Hero Column (Logo + Tagline + Vertical Nav Stack)
+	var left_col := VBoxContainer.new()
+	left_col.anchor_left = 0.0
+	left_col.anchor_top = 0.5
+	left_col.anchor_bottom = 0.5
+	left_col.offset_left = sx + 18.0
+	left_col.offset_right = sx + 482.0
+	left_col.offset_top = -252.0
+	left_col.offset_bottom = 252.0
+	left_col.alignment = BoxContainer.ALIGNMENT_CENTER
+	left_col.add_theme_constant_override("separation", 10)
+	_menu_home_view.add_child(left_col)
+
+	if _logo_tex != null:
+		var logo_rect := TextureRect.new()
+		logo_rect.texture = _logo_tex
+		logo_rect.custom_minimum_size = Vector2(430, 92)
+		logo_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		logo_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		logo_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		left_col.add_child(logo_rect)
+	else:
+		var fallback_title := Label.new()
+		_apply_font(fallback_title, _font_display)
+		fallback_title.add_theme_font_size_override("font_size", 46)
+		fallback_title.add_theme_color_override("font_color", Color(0.95, 0.93, 0.87))
+		fallback_title.text = "THREAD OF FEAR"
+		left_col.add_child(fallback_title)
+
+	# Thin crimson thread accent line beneath logo
+	var thread_line := ColorRect.new()
+	thread_line.custom_minimum_size = Vector2(0, 2)
+	thread_line.color = Color(0.85, 0.21, 0.21, 0.82)
+	left_col.add_child(thread_line)
+
+	var sub_tag := Label.new()
+	_apply_font(sub_tag, _font_mono)
+	sub_tag.add_theme_font_size_override("font_size", 11)
+	sub_tag.add_theme_color_override("font_color", Color(0.76, 0.78, 0.80, 0.90))
+	sub_tag.text = "KISAH NYATA HASIL SURVEI MEDIA SOSIAL  •  EPISODIC HORROR"
+	left_col.add_child(sub_tag)
+
+	var spacer_top := Control.new()
+	spacer_top.custom_minimum_size = Vector2(0, 12)
+	left_col.add_child(spacer_top)
+
+	var btn_episodes := _make_menu_nav_button("PLAY EPISODES", "03 CASES →", true)
+	btn_episodes.pressed.connect(func(): set_menu_page("episodes"))
+	left_col.add_child(btn_episodes)
+
+	var btn_quick := _make_menu_nav_button("QUICK PLAY", "CASE #01: SHIFT TERAKHIR", false)
+	btn_quick.pressed.connect(func(): episode_selected.emit(1))
+	left_col.add_child(btn_quick)
+
+	var btn_settings := _make_menu_nav_button("SETTINGS", "AUDIO, VHS & KONTROL", false)
+	btn_settings.pressed.connect(func(): set_menu_page("settings"))
+	left_col.add_child(btn_settings)
+
+	var btn_about := _make_menu_nav_button("SURVEY ARCHIVE", "TENTANG KISAH NYATA", false)
+	btn_about.pressed.connect(func(): set_menu_page("about"))
+	left_col.add_child(btn_about)
+
+	var btn_credits := _make_menu_nav_button("CREDITS", "WISNU SASTRA WIJAYA", false)
+	btn_credits.pressed.connect(func(): set_menu_page("credits"))
+	left_col.add_child(btn_credits)
+
+	if OS.get_name() not in ["iOS", "Android", "Web"]:
+		var btn_quit := _make_menu_nav_button("QUIT GAME", "KELUAR", false)
+		btn_quit.pressed.connect(func(): get_tree().quit(0))
+		left_col.add_child(btn_quit)
+
+	# Bottom-Left Official Developer Credit Signature
+	var dev_footer := Label.new()
+	dev_footer.anchor_left = 0.0
+	dev_footer.anchor_top = 1.0
+	dev_footer.anchor_bottom = 1.0
+	dev_footer.offset_left = sx + 18.0
+	dev_footer.offset_top = -38.0
+	dev_footer.offset_right = 680.0
+	dev_footer.offset_bottom = -14.0
+	_apply_font(dev_footer, _font_mono)
+	dev_footer.add_theme_font_size_override("font_size", 11)
+	dev_footer.add_theme_color_override("font_color", Color(0.62, 0.65, 0.70, 0.85))
+	dev_footer.text = "A GAME BY WISNU SASTRA WIJAYA   •   © 2026 THREAD OF FEAR"
+	_menu_home_view.add_child(dev_footer)
+
+	# Bottom-Right Subtle Featured Anthology Card (leaves live 3D scenery wide open above it!)
+	var info_card := PanelContainer.new()
+	info_card.anchor_left = 1.0
+	info_card.anchor_right = 1.0
+	info_card.anchor_top = 1.0
+	info_card.anchor_bottom = 1.0
+	info_card.offset_left = -(360.0 + sx)
+	info_card.offset_right = -(20.0 + sx)
+	info_card.offset_top = -132.0
+	info_card.offset_bottom = -20.0
+	info_card.add_theme_stylebox_override("panel", _make_style(Color(0.04, 0.055, 0.075, 0.80), Color(0.32, 0.36, 0.42, 0.48), 6, 14))
+	_menu_home_view.add_child(info_card)
+
+	var ic_vb := VBoxContainer.new()
+	ic_vb.add_theme_constant_override("separation", 5)
+	info_card.add_child(ic_vb)
+
+	var ic_head := Label.new()
+	_apply_font(ic_head, _font_mono)
+	ic_head.add_theme_font_size_override("font_size", 11)
+	ic_head.add_theme_color_override("font_color", Color(0.86, 0.68, 0.36))
+	ic_head.text = "ARCHIVE STATUS  •  3 VERIFIED CASES"
+	ic_vb.add_child(ic_head)
+
+	var ic_list := Label.new()
+	_apply_font(ic_list, _font_body_bold)
+	ic_list.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ic_list.add_theme_font_size_override("font_size", 12)
+	ic_list.add_theme_color_override("font_color", Color(0.86, 0.88, 0.90))
+	ic_list.text = "01 Shift Terakhir • 02 Kamar 304 • 03 Menara 07"
+	ic_vb.add_child(ic_list)
+
+	var ic_tip := Label.new()
+	_apply_font(ic_tip, _font_body)
+	ic_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ic_tip.add_theme_font_size_override("font_size", 11)
+	ic_tip.add_theme_color_override("font_color", Color(0.62, 0.68, 0.72))
+	ic_tip.text = "Gunakan headset/earphone untuk audio 3D maksimal."
+	ic_vb.add_child(ic_tip)
+
+	# Build the 4 sub-pages (Episodes, Settings, Survey Archive, Credits)
+	_build_menu_episodes_view(sx)
+	_build_menu_settings_view()
+	_build_menu_about_view()
+	_build_menu_credits_view()
+	set_menu_page("home")
+
+
+func _make_subpage_backdrop() -> ColorRect:
+	var bg := ColorRect.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.color = Color(0.025, 0.032, 0.044, 0.88)
+	bg.visible = false
+	title_overlay.add_child(bg)
+	return bg
+
+
+func _build_menu_episodes_view(sx: float) -> void:
+	_menu_episodes_view = _make_subpage_backdrop()
+
+	var root_vb := VBoxContainer.new()
+	root_vb.anchor_left = 0.0
+	root_vb.anchor_right = 1.0
+	root_vb.anchor_top = 0.0
+	root_vb.anchor_bottom = 1.0
+	root_vb.offset_left = sx + 22.0
+	root_vb.offset_right = -(sx + 22.0)
+	root_vb.offset_top = 26.0
+	root_vb.offset_bottom = -24.0
+	root_vb.add_theme_constant_override("separation", 18)
+	_menu_episodes_view.add_child(root_vb)
+
+	# Top Header Bar
+	var top_bar := HBoxContainer.new()
+	top_bar.add_theme_constant_override("separation", 16)
+	root_vb.add_child(top_bar)
+
+	var back_btn := _make_button("←  BACK", Color(0.09, 0.11, 0.15, 0.92), Color(0.36, 0.40, 0.46, 0.75), 14)
+	_apply_font(back_btn, _font_mono)
+	back_btn.custom_minimum_size = Vector2(118, 38)
+	back_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	back_btn.pressed.connect(func(): set_menu_page("home"))
+	top_bar.add_child(back_btn)
+
+	var head_vb := VBoxContainer.new()
+	head_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head_vb.add_theme_constant_override("separation", 2)
+	top_bar.add_child(head_vb)
+
+	var h_title := Label.new()
+	_apply_font(h_title, _font_display)
+	h_title.add_theme_font_size_override("font_size", 26)
+	h_title.add_theme_color_override("font_color", Color(0.95, 0.93, 0.88))
+	h_title.text = "SELECT CASE FILE  —  PLAY EPISODES"
+	head_vb.add_child(h_title)
+
+	var h_sub := Label.new()
+	_apply_font(h_sub, _font_mono)
+	h_sub.add_theme_font_size_override("font_size", 11)
+	h_sub.add_theme_color_override("font_color", Color(0.68, 0.72, 0.76))
+	h_sub.text = "BASED ON REAL SOCIAL MEDIA SURVEY SUBMISSIONS  •  MULTI-ENDING ANTHOLOGY"
+	head_vb.add_child(h_sub)
+
+	# 3-Column Cinematic Episode Cover Cards
+	var cards_row := HBoxContainer.new()
+	cards_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cards_row.add_theme_constant_override("separation", 18)
+	root_vb.add_child(cards_row)
+
+	var ep_defs := [
+		{
+			"ep": 1,
+			"case": "CASE #01  •  16:30 WIB  •  5 BABAK",
+			"title": "SHIFT TERAKHIR",
+			"loc": "Rumah & Jaya Mart 24 Jam",
+			"desc": "Berangkat shift malam sendirian di minimarket pinggir jalan. Tepat pukul 01:00 WIB, pria berjaket gelap berdiri menatap dari balik kaca depan.",
+			"cover": "res://assets/ui/cover_ep1.png",
+			"accent": Color(0.84, 0.24, 0.24),
+			"btn_bg": Color(0.46, 0.12, 0.13, 0.96),
+		},
+		{
+			"ep": 2,
+			"case": "CASE #02  •  18:10 WIB  •  5 BABAK",
+			"title": "KAMAR 304",
+			"loc": "Kost Melati Lantai 2",
+			"desc": "Pulang bimbingan skripsi saat hampir semua penghuni kost mudik. Lampu lorong berkedip — dan selembar foto diselipkan di bawah pintu kamarmu.",
+			"cover": "res://assets/ui/cover_ep2.png",
+			"accent": Color(0.38, 0.66, 0.84),
+			"btn_bg": Color(0.11, 0.24, 0.34, 0.96),
+		},
+		{
+			"ep": 3,
+			"case": "CASE #03  •  16:50 WIB  •  5 BABAK",
+			"title": "MENARA PANTAU 07",
+			"loc": "Cagar Hutan Gunung Rangga",
+			"desc": "Bertugas sendiri di menara kayu tengah hutan. Tiga aturan tak tertulis: jangan bersiul malam, dan jangan pernah menengok ke api di Sektor Utara.",
+			"cover": "res://assets/ui/cover_ep3.png",
+			"accent": Color(0.44, 0.78, 0.48),
+			"btn_bg": Color(0.13, 0.30, 0.16, 0.96),
+		},
+	]
+
+	for ed in ep_defs:
+		var ep_num: int = ed["ep"]
+		var accent: Color = ed["accent"]
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.add_theme_stylebox_override("panel", _make_style(Color(0.055, 0.072, 0.095, 0.96), Color(accent.r, accent.g, accent.b, 0.45), 8, 14))
+		cards_row.add_child(card)
+
+		var cvb := VBoxContainer.new()
+		cvb.add_theme_constant_override("separation", 10)
+		card.add_child(cvb)
+
+		var cover_frame := PanelContainer.new()
+		cover_frame.custom_minimum_size = Vector2(0, 178)
+		cover_frame.add_theme_stylebox_override("panel", _make_style(Color(0.02, 0.025, 0.03), Color(0.25, 0.28, 0.32, 0.6), 4, 0))
+		cvb.add_child(cover_frame)
+
+		var ctex := TextureRect.new()
+		ctex.texture = load(ed["cover"]) as Texture2D
+		ctex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ctex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		ctex.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cover_frame.add_child(ctex)
+
+		var case_lbl := Label.new()
+		_apply_font(case_lbl, _font_mono)
+		case_lbl.add_theme_font_size_override("font_size", 11)
+		case_lbl.add_theme_color_override("font_color", accent)
+		case_lbl.text = ed["case"]
+		cvb.add_child(case_lbl)
+
+		var title_lbl := Label.new()
+		_apply_font(title_lbl, _font_display)
+		title_lbl.add_theme_font_size_override("font_size", 24)
+		title_lbl.add_theme_color_override("font_color", Color(0.96, 0.94, 0.89))
+		title_lbl.text = ed["title"]
+		cvb.add_child(title_lbl)
+
+		var loc_lbl := Label.new()
+		_apply_font(loc_lbl, _font_body_bold)
+		loc_lbl.add_theme_font_size_override("font_size", 12)
+		loc_lbl.add_theme_color_override("font_color", Color(0.72, 0.76, 0.80))
+		loc_lbl.text = ed["loc"]
+		cvb.add_child(loc_lbl)
+
+		var desc_lbl := Label.new()
+		_apply_font(desc_lbl, _font_body)
+		desc_lbl.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.add_theme_font_size_override("font_size", 13)
+		desc_lbl.add_theme_color_override("font_color", Color(0.78, 0.81, 0.84))
+		desc_lbl.text = ed["desc"]
+		cvb.add_child(desc_lbl)
+
+		var play_btn := _make_button("PLAY EPISODE 0%d  →" % ep_num, ed["btn_bg"], accent, 15)
+		_apply_font(play_btn, _font_display)
+		play_btn.custom_minimum_size = Vector2(0, 42)
+		play_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		play_btn.pressed.connect(func(): episode_selected.emit(ep_num))
+		cvb.add_child(play_btn)
+
+	# Bottom Footer Reminder
+	var ep_foot := Label.new()
+	_apply_font(ep_foot, _font_mono)
+	ep_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ep_foot.add_theme_font_size_override("font_size", 11)
+	ep_foot.add_theme_color_override("font_color", Color(0.56, 0.60, 0.66))
+	ep_foot.text = "CASE #04  —  COMING SOON FROM NEXT COMMUNITY SOCIAL MEDIA SURVEY  •  THREAD OF FEAR BY WISNU SASTRA WIJAYA"
+	root_vb.add_child(ep_foot)
+
+
+func _build_menu_settings_view() -> void:
+	_menu_settings_view = _make_subpage_backdrop()
+
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -280
+	card.offset_right = 280
+	card.offset_top = -235
+	card.offset_bottom = 235
+	card.add_theme_stylebox_override("panel", _make_style(Color(0.055, 0.072, 0.095, 0.98), Color(0.36, 0.40, 0.46, 0.7), 10, 26))
+	_menu_settings_view.add_child(card)
 
 	var vb := VBoxContainer.new()
-	vb.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_theme_constant_override("separation", 12)
-	panel.add_child(vb)
+	vb.add_theme_constant_override("separation", 14)
+	card.add_child(vb)
 
-	var tag := Label.new()
-	tag.add_theme_font_size_override("font_size", 13)
-	tag.add_theme_color_override("font_color", Color(0.92, 0.34, 0.32))
-	tag.text = "● VHS ARCHIVE — ANALOG HORROR EDITION"
-	vb.add_child(tag)
-
-	var title := Label.new()
-	title.add_theme_font_size_override("font_size", 40)
-	title.add_theme_color_override("font_color", Color(0.95, 0.94, 0.88))
-	title.text = "SHIFT TERAKHIR"
-	vb.add_child(title)
-
-	var desc := Label.new()
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc.add_theme_font_size_override("font_size", 14)
-	desc.add_theme_color_override("font_color", Color(0.76, 0.80, 0.78))
-	desc.text = "Antologi horor psikologis realistis 5 babak dengan investigasi bukti, cuaca malam dinamis, dan multi-ending. Gunakan headset untuk audio 3D."
-	vb.add_child(desc)
-
-	var btn_ep1 := _make_button("EPISODE 1 — RUMAH → JAYA MART 24 JAM (16:30 WIB)", Color(0.42, 0.13, 0.13, 0.95), Color(0.85, 0.36, 0.34), 15)
-	btn_ep1.pressed.connect(func(): episode_selected.emit(1))
-	vb.add_child(btn_ep1)
-
-	var btn_ep2 := _make_button("EPISODE 2 — PULANG KAMPUS → KAMAR 304 (18:10 WIB)", Color(0.12, 0.22, 0.30, 0.95), Color(0.42, 0.66, 0.78), 15)
-	btn_ep2.pressed.connect(func(): episode_selected.emit(2))
-	vb.add_child(btn_ep2)
-
-	var btn_ep3 := _make_button("EPISODE 3 — MENARA PANTAU 07: HUTAN LARANGAN (17:15 WIB)", Color(0.15, 0.28, 0.16, 0.96), Color(0.52, 0.80, 0.46), 15)
-	btn_ep3.pressed.connect(func(): episode_selected.emit(3))
-	vb.add_child(btn_ep3)
+	var hdr := Label.new()
+	_apply_font(hdr, _font_display)
+	hdr.add_theme_font_size_override("font_size", 26)
+	hdr.add_theme_color_override("font_color", Color(0.96, 0.94, 0.89))
+	hdr.text = "SETTINGS  —  PENGATURAN"
+	vb.add_child(hdr)
 
 	var sep := HSeparator.new()
 	vb.add_child(sep)
 
-	var controls_hint := Label.new()
-	controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	controls_hint.add_theme_font_size_override("font_size", 12)
-	controls_hint.add_theme_color_override("font_color", Color(0.62, 0.68, 0.68))
-	controls_hint.text = "Desktop: WASD Jalan • Mouse Lihat • E Interaksi • C Jongkok • TAB/P HP • SPASI Tahan Napas\niPhone/Touch: Joystick Kiri + Geser Layar Kanan + Tombol Aksi"
-	vb.add_child(controls_hint)
+	# Master Volume Slider
+	var vol_row := HBoxContainer.new()
+	vb.add_child(vol_row)
+	var vol_lbl := Label.new()
+	_apply_font(vol_lbl, _font_body_bold)
+	vol_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vol_lbl.add_theme_font_size_override("font_size", 14)
+	vol_lbl.text = "Master Audio Volume"
+	vol_row.add_child(vol_lbl)
+	var vol_val := Label.new()
+	_apply_font(vol_val, _font_mono)
+	vol_val.add_theme_font_size_override("font_size", 13)
+	vol_val.add_theme_color_override("font_color", Color(0.86, 0.68, 0.36))
+	vol_val.text = "%d%%" % int(round(_volume * 100.0))
+	vol_row.add_child(vol_val)
+
+	var vol_slider := HSlider.new()
+	vol_slider.min_value = 0.0
+	vol_slider.max_value = 1.0
+	vol_slider.step = 0.05
+	vol_slider.value = _volume
+	vol_slider.value_changed.connect(func(v: float):
+		_volume = v
+		vol_val.text = "%d%%" % int(round(v * 100.0))
+		settings_changed.emit(_volume, _sensitivity, _vhs_on, touch_enabled)
+	)
+	vb.add_child(vol_slider)
+
+	# Camera Sensitivity Slider
+	var sens_row := HBoxContainer.new()
+	vb.add_child(sens_row)
+	var sens_lbl := Label.new()
+	_apply_font(sens_lbl, _font_body_bold)
+	sens_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sens_lbl.add_theme_font_size_override("font_size", 14)
+	sens_lbl.text = "Camera Look Sensitivity"
+	sens_row.add_child(sens_lbl)
+	var sens_val := Label.new()
+	_apply_font(sens_val, _font_mono)
+	sens_val.add_theme_font_size_override("font_size", 13)
+	sens_val.add_theme_color_override("font_color", Color(0.86, 0.68, 0.36))
+	sens_val.text = "%.1fx" % _sensitivity
+	sens_row.add_child(sens_val)
+
+	var sens_slider := HSlider.new()
+	sens_slider.min_value = 0.4
+	sens_slider.max_value = 2.2
+	sens_slider.step = 0.1
+	sens_slider.value = _sensitivity
+	sens_slider.value_changed.connect(func(v: float):
+		_sensitivity = v
+		sens_val.text = "%.1fx" % v
+		settings_changed.emit(_volume, _sensitivity, _vhs_on, touch_enabled)
+	)
+	vb.add_child(sens_slider)
+
+	var vhs_chk := CheckButton.new()
+	_apply_font(vhs_chk, _font_body)
+	vhs_chk.text = "Efek Analog VHS Camcorder"
+	vhs_chk.button_pressed = _vhs_on
+	vhs_chk.toggled.connect(func(v: bool): _apply_vhs_toggle(v))
+	_vhs_checks.append(vhs_chk)
+	vb.add_child(vhs_chk)
+
+	var touch_chk := CheckButton.new()
+	_apply_font(touch_chk, _font_body)
+	touch_chk.text = "Kontrol Sentuh (iOS / Layar Sentuh)"
+	touch_chk.button_pressed = touch_enabled
+	touch_chk.toggled.connect(func(v: bool): _apply_touch_toggle(v))
+	_touch_checks.append(touch_chk)
+	vb.add_child(touch_chk)
+
+	var mic_chk := CheckButton.new()
+	_apply_font(mic_chk, _font_body)
+	mic_chk.text = "Deteksi Mikrofon Asli (PC Desktop)"
+	mic_chk.button_pressed = false
+	mic_chk.visible = OS.get_name() != "iOS"
+	mic_chk.toggled.connect(func(v: bool): _apply_mic_toggle(v))
+	_mic_checks.append(mic_chk)
+	vb.add_child(mic_chk)
+
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	vb.add_child(sp)
+
+	var back_btn := _make_button("←  SIMPAN & KEMBALI", Color(0.42, 0.12, 0.13), Color(0.84, 0.28, 0.28), 15)
+	_apply_font(back_btn, _font_display)
+	back_btn.custom_minimum_size = Vector2(0, 42)
+	back_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	back_btn.pressed.connect(func(): set_menu_page("home"))
+	vb.add_child(back_btn)
+
+
+func _build_menu_about_view() -> void:
+	_menu_about_view = _make_subpage_backdrop()
+
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -330
+	card.offset_right = 330
+	card.offset_top = -230
+	card.offset_bottom = 230
+	card.add_theme_stylebox_override("panel", _make_style(Color(0.055, 0.072, 0.095, 0.98), Color(0.84, 0.24, 0.24, 0.55), 10, 28))
+	_menu_about_view.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	card.add_child(vb)
+
+	var badge := Label.new()
+	_apply_font(badge, _font_mono)
+	badge.add_theme_font_size_override("font_size", 11)
+	badge.add_theme_color_override("font_color", Color(0.88, 0.28, 0.28))
+	badge.text = "● SURVEY ARCHIVE  —  REAL STORIES PROJECT"
+	vb.add_child(badge)
+
+	var hdr := Label.new()
+	_apply_font(hdr, _font_display)
+	hdr.add_theme_font_size_override("font_size", 28)
+	hdr.add_theme_color_override("font_color", Color(0.96, 0.94, 0.89))
+	hdr.text = "DIADAPTASI DARI KISAH NYATA MEDIA SOSIAL"
+	vb.add_child(hdr)
+
+	var body := Label.new()
+	_apply_font(body, _font_body)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_theme_font_size_override("font_size", 14)
+	body.add_theme_color_override("font_color", Color(0.84, 0.86, 0.88))
+	body.text = (
+		"THREAD OF FEAR adalah seri game antologi horor psikologis yang menghidupkan kembali pengalaman nyata paling mencekam "
+		+ "hasil survei dan kiriman cerita dari media sosial.\n\n"
+		+ "Bukan tentang hantu klise — setiap episode menyoroti teror nyata yang bisa menimpa siapa saja: "
+		+ "jaga shift malam sendirian, tinggal di kost sepi, hingga berjaga di menara hutan terpencil.\n\n"
+		+ "Seluruh nama tokoh, identitas responden, dan alamat persis telah disamarkan demi privasi narasumber. "
+		+ "Episode-episode baru akan terus ditambahkan berdasarkan hasil survei komunitas berikutnya."
+	)
+	vb.add_child(body)
+
+	var sep := HSeparator.new()
+	vb.add_child(sep)
+
+	var ctrl := Label.new()
+	_apply_font(ctrl, _font_mono)
+	ctrl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ctrl.add_theme_font_size_override("font_size", 11)
+	ctrl.add_theme_color_override("font_color", Color(0.68, 0.72, 0.76))
+	ctrl.text = "DESKTOP: WASD Jalan • Mouse Lihat • E Interaksi • C Jongkok • TAB/P HP/Radio • SPASI Tahan Napas\niPHONE / TOUCH: Joystick Kiri + Geser Layar Kanan + Tombol Aksi"
+	vb.add_child(ctrl)
+
+	var back_btn := _make_button("←  KEMBALI KE MENU UTAMA", Color(0.10, 0.13, 0.18), Color(0.42, 0.48, 0.56), 15)
+	_apply_font(back_btn, _font_display)
+	back_btn.custom_minimum_size = Vector2(0, 42)
+	back_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	back_btn.pressed.connect(func(): set_menu_page("home"))
+	vb.add_child(back_btn)
+
+
+func _build_menu_credits_view() -> void:
+	_menu_credits_view = _make_subpage_backdrop()
+
+	var card := PanelContainer.new()
+	card.set_anchors_preset(Control.PRESET_CENTER)
+	card.offset_left = -310
+	card.offset_right = 310
+	card.offset_top = -238
+	card.offset_bottom = 238
+	card.add_theme_stylebox_override("panel", _make_style(Color(0.05, 0.065, 0.088, 0.98), Color(0.36, 0.40, 0.46, 0.65), 10, 28))
+	_menu_credits_view.add_child(card)
+
+	var vb := VBoxContainer.new()
+	vb.alignment = BoxContainer.ALIGNMENT_CENTER
+	vb.add_theme_constant_override("separation", 10)
+	card.add_child(vb)
+
+	if _logo_tex != null:
+		var lr := TextureRect.new()
+		lr.texture = _logo_tex
+		lr.custom_minimum_size = Vector2(300, 64)
+		lr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		lr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		vb.add_child(lr)
+
+	var line := ColorRect.new()
+	line.custom_minimum_size = Vector2(0, 2)
+	line.color = Color(0.85, 0.21, 0.21, 0.85)
+	vb.add_child(line)
+
+	var entries := [
+		["CREATED, DIRECTED & DEVELOPED BY", "WISNU SASTRA WIJAYA"],
+		["CONCEPT & SOCIAL MEDIA STORY CURATION", "Wisnu Sastra Wijaya"],
+		["GAME DESIGN, 3D WORLDS & AUDIO DIRECTION", "Wisnu Sastra Wijaya"],
+		["REAL STORY CONTRIBUTORS", "Responden Survei Media Sosial (Anonim)"],
+		["ENGINE & PLATFORM", "Godot Engine 4.7.2  •  iOS & Desktop"],
+	]
+	for pair in entries:
+		var role_l := Label.new()
+		_apply_font(role_l, _font_mono)
+		role_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		role_l.add_theme_font_size_override("font_size", 10)
+		role_l.add_theme_color_override("font_color", Color(0.84, 0.34, 0.34))
+		role_l.text = pair[0]
+		vb.add_child(role_l)
+
+		var name_l := Label.new()
+		_apply_font(name_l, _font_display if pair[1] == "WISNU SASTRA WIJAYA" else _font_body_bold)
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		name_l.add_theme_font_size_override("font_size", 24 if pair[1] == "WISNU SASTRA WIJAYA" else 14)
+		name_l.add_theme_color_override("font_color", Color(0.96, 0.94, 0.89))
+		name_l.text = pair[1]
+		vb.add_child(name_l)
+
+	var copy_l := Label.new()
+	_apply_font(copy_l, _font_mono)
+	copy_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	copy_l.add_theme_font_size_override("font_size", 11)
+	copy_l.add_theme_color_override("font_color", Color(0.56, 0.60, 0.66))
+	copy_l.text = "© 2026 Wisnu Sastra Wijaya. All Rights Reserved."
+	vb.add_child(copy_l)
+
+	var back_btn := _make_button("←  KEMBALI KE MENU UTAMA", Color(0.10, 0.13, 0.18), Color(0.42, 0.48, 0.56), 15)
+	_apply_font(back_btn, _font_display)
+	back_btn.custom_minimum_size = Vector2(0, 40)
+	back_btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	back_btn.pressed.connect(func(): set_menu_page("home"))
+	vb.add_child(back_btn)
+
+
+func _build_splash_screen() -> void:
+	splash_overlay = ColorRect.new()
+	splash_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	splash_overlay.color = Color(0.015, 0.018, 0.024, 1.0)
+	splash_overlay.visible = false
+	splash_overlay.gui_input.connect(func(ev: InputEvent):
+		if not _splash_active:
+			return
+		if (ev is InputEventScreenTouch and (ev as InputEventScreenTouch).pressed) or (ev is InputEventMouseButton and (ev as InputEventMouseButton).pressed):
+			skip_developer_splash()
+	)
+	add_child(splash_overlay)
+
+	_splash_box = VBoxContainer.new()
+	_splash_box.set_anchors_preset(Control.PRESET_CENTER)
+	_splash_box.offset_left = -360
+	_splash_box.offset_right = 360
+	_splash_box.offset_top = -120
+	_splash_box.offset_bottom = 120
+	_splash_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_splash_box.add_theme_constant_override("separation", 12)
+	_splash_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	splash_overlay.add_child(_splash_box)
+
+	var pre := Label.new()
+	_apply_font(pre, _font_mono)
+	pre.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pre.add_theme_font_size_override("font_size", 13)
+	pre.add_theme_color_override("font_color", Color(0.86, 0.26, 0.26))
+	pre.text = "●   A   G A M E   B Y"
+	_splash_box.add_child(pre)
+
+	var dev_name := Label.new()
+	_apply_font(dev_name, _font_display)
+	dev_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dev_name.add_theme_font_size_override("font_size", 46)
+	dev_name.add_theme_color_override("font_color", Color(0.95, 0.93, 0.87))
+	dev_name.text = "WISNU SASTRA WIJAYA"
+	_splash_box.add_child(dev_name)
+
+	var bar_wrap := CenterContainer.new()
+	_splash_box.add_child(bar_wrap)
+	var bar := ColorRect.new()
+	bar.custom_minimum_size = Vector2(220, 2)
+	bar.color = Color(0.85, 0.21, 0.21, 0.90)
+	bar_wrap.add_child(bar)
+
+	var sub := Label.new()
+	_apply_font(sub, _font_mono)
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 12)
+	sub.add_theme_color_override("font_color", Color(0.68, 0.72, 0.76))
+	sub.text = "TRUE HORROR ANTHOLOGY   •   COLLECTED FROM SOCIAL MEDIA SURVEYS"
+	_splash_box.add_child(sub)
+
+
+func show_developer_splash() -> void:
+	if splash_overlay == null:
+		return
+	_splash_active = true
+	_splash_t = 0.0
+	splash_overlay.visible = true
+	splash_overlay.modulate.a = 1.0
+	_splash_box.modulate.a = 0.0
+	_sync_hud_state()
+
+
+func skip_developer_splash() -> void:
+	_splash_active = false
+	if splash_overlay != null:
+		splash_overlay.visible = false
+	_sync_hud_state()
+
+
+func set_menu_page(page: String) -> void:
+	if _menu_home_view != null:
+		_menu_home_view.visible = (page == "home")
+	if _menu_episodes_view != null:
+		_menu_episodes_view.visible = (page == "episodes")
+	if _menu_settings_view != null:
+		_menu_settings_view.visible = (page == "settings")
+	if _menu_about_view != null:
+		_menu_about_view.visible = (page == "about")
+	if _menu_credits_view != null:
+		_menu_credits_view.visible = (page == "credits")
+
+
+func _apply_vhs_toggle(v: bool) -> void:
+	_vhs_on = v
+	vhs_mat.set_shader_parameter("vhs_strength", 1.0 if v else 0.0)
+	for chk in _vhs_checks:
+		if chk != null and chk.button_pressed != v:
+			chk.set_pressed_no_signal(v)
+	settings_changed.emit(_volume, _sensitivity, _vhs_on, touch_enabled)
+
+
+func _apply_touch_toggle(v: bool) -> void:
+	touch_enabled = v
+	btn_pause_top.visible = v
+	_refresh_phone_badge()
+	_sync_hud_state()
+	for chk in _touch_checks:
+		if chk != null and chk.button_pressed != v:
+			chk.set_pressed_no_signal(v)
+	settings_changed.emit(_volume, _sensitivity, _vhs_on, touch_enabled)
+
+
+func _apply_mic_toggle(v: bool) -> void:
+	for chk in _mic_checks:
+		if chk != null and chk.button_pressed != v:
+			chk.set_pressed_no_signal(v)
+	mic_detection_toggled.emit(v)
 
 
 func _build_intro_screen() -> void:
@@ -938,34 +1693,28 @@ func _build_pause_screen() -> void:
 	vb.add_child(lbl)
 
 	var vhs_chk := CheckButton.new()
-	vhs_chk.text = "Efek VHS Camcorder"
+	_apply_font(vhs_chk, _font_body)
+	vhs_chk.text = "Efek Analog VHS Camcorder"
 	vhs_chk.button_pressed = _vhs_on
-	vhs_chk.toggled.connect(func(v: bool):
-		_vhs_on = v
-		vhs_mat.set_shader_parameter("vhs_strength", 1.0 if v else 0.0)
-		settings_changed.emit(_volume, _sensitivity, _vhs_on, touch_enabled)
-	)
+	vhs_chk.toggled.connect(func(v: bool): _apply_vhs_toggle(v))
+	_vhs_checks.append(vhs_chk)
 	vb.add_child(vhs_chk)
 
 	var touch_chk := CheckButton.new()
+	_apply_font(touch_chk, _font_body)
 	touch_chk.text = "Kontrol Sentuh (iOS / Layar)"
 	touch_chk.button_pressed = touch_enabled
-	touch_chk.toggled.connect(func(v: bool):
-		touch_enabled = v
-		btn_pause_top.visible = v
-		_refresh_phone_badge()
-		_sync_hud_state()
-		settings_changed.emit(_volume, _sensitivity, _vhs_on, touch_enabled)
-	)
+	touch_chk.toggled.connect(func(v: bool): _apply_touch_toggle(v))
+	_touch_checks.append(touch_chk)
 	vb.add_child(touch_chk)
 
 	var mic_chk := CheckButton.new()
+	_apply_font(mic_chk, _font_body)
 	mic_chk.text = "Deteksi Mikrofon Asli (PC Desktop)"
 	mic_chk.button_pressed = false
 	mic_chk.visible = OS.get_name() != "iOS"
-	mic_chk.toggled.connect(func(v: bool):
-		mic_detection_toggled.emit(v)
-	)
+	mic_chk.toggled.connect(func(v: bool): _apply_mic_toggle(v))
+	_mic_checks.append(mic_chk)
 	vb.add_child(mic_chk)
 
 	var resume := _make_button("Lanjutkan Main", Color(0.16, 0.34, 0.22), Color(0.4, 0.75, 0.5), 15)
@@ -980,7 +1729,8 @@ func _build_pause_screen() -> void:
 func _sync_hud_state() -> void:
 	# Single source of truth preventing ANY overlap between HUD, subtitles, touch buttons, and modals!
 	var load_vis := loading_overlay != null and loading_overlay.visible
-	var fullscreen_overlay := title_overlay.visible or intro_overlay.visible or load_vis or ending_overlay.visible or cctv_open or peephole_open or doc_open
+	var splash_vis := splash_overlay != null and splash_overlay.visible
+	var fullscreen_overlay := title_overlay.visible or splash_vis or intro_overlay.visible or load_vis or ending_overlay.visible or cctv_open or peephole_open or doc_open
 	var modal_open := fullscreen_overlay or pause_overlay.visible or phone_open or dialogue_open
 
 	top_left_hud.visible = not fullscreen_overlay and not pause_overlay.visible
@@ -1071,6 +1821,34 @@ func _process(delta: float) -> void:
 	vhs_mat.set_shader_parameter("glitch_intensity", _glitch)
 	vhs_mat.set_shader_parameter("danger_intensity", _danger)
 
+	# Authentic camcorder blinking REC dot + Developer Splash animation + clean F2F auto-fade objective after 7.5s!
+	_rec_blink_t += delta
+	var rec_dot := "●" if fmod(_rec_blink_t, 1.3) < 0.72 else "○"
+	if rec_label != null and rec_label.visible:
+		rec_label.text = "%s REC  %s" % [rec_dot, _clock_raw]
+	if _menu_rec_label != null and title_overlay.visible:
+		_menu_rec_label.text = "%s REC  ARCHIVE v2.1   |   REAL STORIES FROM SOCIAL MEDIA SURVEYS" % rec_dot
+	if _splash_active and splash_overlay != null:
+		_splash_t += delta
+		if _splash_t < 0.85:
+			_splash_box.modulate.a = clampf(_splash_t / 0.85, 0.0, 1.0)
+			splash_overlay.modulate.a = 1.0
+		elif _splash_t < 2.85:
+			_splash_box.modulate.a = 1.0
+			splash_overlay.modulate.a = 1.0
+		elif _splash_t < 3.65:
+			var out_u := clampf((_splash_t - 2.85) / 0.80, 0.0, 1.0)
+			_splash_box.modulate.a = 1.0 - out_u
+			splash_overlay.modulate.a = 1.0 - out_u
+		else:
+			skip_developer_splash()
+	if objective_label != null:
+		if _obj_fade_timer > 0.0:
+			_obj_fade_timer = maxf(0.0, _obj_fade_timer - delta)
+			objective_label.modulate.a = lerpf(objective_label.modulate.a, 0.96, minf(1.0, delta * 8.0))
+		else:
+			objective_label.modulate.a = lerpf(objective_label.modulate.a, 0.28, minf(1.0, delta * 2.2))
+
 	if _flash_alpha > 0.0:
 		_flash_alpha = maxf(0.0, _flash_alpha - delta * 2.2)
 		if _flash_rect != null:
@@ -1144,9 +1922,15 @@ func _input(event: InputEvent) -> void:
 				touch_look_delta += (sd.position - _look_last) * 1.45
 				_look_last = sd.position
 
-	# Keyboard shortcuts for phone replies / dialogue choices / intro skip
+	# Keyboard shortcuts for phone replies / dialogue choices / intro & splash skip / menu back
 	if event is InputEventKey and event.pressed and not event.echo:
 		var kc: int = event.keycode
+		if _splash_active and (kc == KEY_SPACE or kc == KEY_ENTER or kc == KEY_ESCAPE):
+			skip_developer_splash()
+			return
+		if title_overlay.visible and kc == KEY_ESCAPE:
+			set_menu_page("home")
+			return
 		if intro_overlay.visible and (kc == KEY_SPACE or kc == KEY_ENTER):
 			intro_skipped.emit()
 			return
@@ -1189,6 +1973,7 @@ func set_danger(level: float) -> void:
 func show_title(visible_flag: bool) -> void:
 	title_overlay.visible = visible_flag
 	if visible_flag:
+		set_menu_page("home")
 		intro_overlay.visible = false
 		ending_overlay.visible = false
 		pause_overlay.visible = false
@@ -1254,11 +2039,16 @@ func set_pause_visible(show: bool) -> void:
 
 
 func set_clock(clock_text: String) -> void:
+	_clock_raw = clock_text
 	rec_label.text = "● REC  " + clock_text
 
 
 func set_objective(text: String) -> void:
-	objective_label.text = ("▸ " + text) if text != "" else ""
+	var new_txt := ("▸ " + text) if text != "" else ""
+	if objective_label.text != new_txt and new_txt != "":
+		_obj_fade_timer = 7.5
+		objective_label.modulate.a = 0.96
+	objective_label.text = new_txt
 
 
 func show_subtitle(text: String, duration := 4.4) -> void:
@@ -1278,17 +2068,17 @@ func show_subtitle(text: String, duration := 4.4) -> void:
 func set_prompt(text: String) -> void:
 	prompt_label.text = text
 	if text != "":
-		crosshair.offset_left = -5
-		crosshair.offset_top = -5
-		crosshair.offset_right = 5
-		crosshair.offset_bottom = 5
-		crosshair.color = Color(0.98, 0.92, 0.56, 0.95)
+		crosshair.offset_left = -4
+		crosshair.offset_top = -4
+		crosshair.offset_right = 4
+		crosshair.offset_bottom = 4
+		crosshair.add_theme_stylebox_override("panel", _crosshair_hover_style)
 	else:
-		crosshair.offset_left = -3
-		crosshair.offset_top = -3
-		crosshair.offset_right = 3
-		crosshair.offset_bottom = 3
-		crosshair.color = Color(0.95, 0.95, 0.90, 0.75)
+		crosshair.offset_left = -2
+		crosshair.offset_top = -2
+		crosshair.offset_right = 2
+		crosshair.offset_bottom = 2
+		crosshair.add_theme_stylebox_override("panel", _crosshair_idle_style)
 
 
 func set_hiding_ui(hiding: bool, danger_near: bool, stamina: float, mic_active := false, mic_level := 0.0) -> void:

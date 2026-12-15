@@ -75,6 +75,8 @@ var _reply_context := ""
 var _pending_doc_callback := ""
 
 var _stage_timer := 0.0
+var _micro_scare_stage := 0  # 0=armed, 1=silhouette passing front glass, 2=done
+var _micro_scare_t := 0.0
 var _act5_elapsed := 0.0
 var _patrol_idx := 0
 var _patrol_pause := 0.0
@@ -130,9 +132,9 @@ func setup(p_world: StoreWorld, p_player: PlayerController, p_hud: HudManager, p
 func _register_interactables() -> void:
 	interactables = [
 		# Act 0 — Daily Life at Home (HomeWorld, 16:30 WIB Afternoon!)
-		{"id": "home_alarm", "pos": Vector3(-1.55, 0.72, 2.35), "label": "Matikan Jam Alarm (16:30 WIB)", "enabled": false, "dist": 2.4},
+		{"id": "home_alarm", "pos": Vector3(-1.42, 0.72, 2.38), "label": "Matikan Jam Alarm (16:30 WIB)", "enabled": false, "dist": 2.4},
 		{"id": "home_coffee", "pos": Vector3(2.75, 0.92, 0.72), "label": "Seduh & Minum Kopi Sore", "enabled": false, "dist": 2.4},
-		{"id": "home_key", "pos": Vector3(-1.55, 0.85, -2.52), "label": "Ambil Kunci Motor di Meja", "enabled": false, "dist": 2.4},
+		{"id": "home_key", "pos": Vector3(-1.42, 0.85, -2.00), "label": "Ambil Kunci Motor di Meja", "enabled": false, "dist": 2.4},
 		{"id": "home_door", "pos": Vector3(0.0, 1.15, -3.0), "label": "Buka Pintu Depan Rumah", "enabled": false, "dist": 2.6},
 		{"id": "home_scooter", "pos": Vector3(1.65, 0.8, -6.4), "label": "Naik Motor — Berangkat ke Jaya Mart", "enabled": false, "dist": 3.0},
 		# Act 1 — Evening Handover with Rian (StoreWorld, 18:45 WIB)
@@ -194,6 +196,7 @@ func start_episode() -> void:
 
 func _mount_home_world() -> void:
 	in_home = true
+	world.set_env_active(false)
 	world.visible = false
 	world.process_mode = Node.PROCESS_MODE_DISABLED
 	if home_world != null:
@@ -204,9 +207,12 @@ func _mount_home_world() -> void:
 
 func _unmount_home_world() -> void:
 	in_home = false
+	for id in ["home_alarm", "home_coffee", "home_key", "home_door", "home_scooter"]:
+		_set_int(id, false)
 	if home_world != null:
 		home_world.queue_free()
 		home_world = null
+	world.set_env_active(true)
 	world.visible = true
 	world.process_mode = Node.PROCESS_MODE_INHERIT
 
@@ -241,6 +247,8 @@ func _reset_state() -> void:
 	_breath_stamina = 1.0
 	_unheld_danger = 0.0
 	_act5_elapsed = 0.0
+	_micro_scare_stage = 0
+	_micro_scare_t = 0.0
 	messages.clear()
 	active_replies.clear()
 	unread_chat = false
@@ -272,6 +280,7 @@ func _reset_state() -> void:
 	intruder.set_flashlight_on(false)
 
 	player.set_box_visible(false)
+	player.set_trash_bag_visible(false)
 	player.set_phone_visible(false, false)
 	hud.set_phone_open(false)
 	hud.hide_dialogue()
@@ -462,7 +471,7 @@ func choose_phone_reply(idx: int) -> void:
 
 
 func choose_dialogue(idx: int) -> void:
-	sound.play_2d("sfx_phone_sent", -4.0)
+	sound.play_2d("sfx_interact_click", -5.0)
 
 	# Multi-step rich Fears-to-Fathom dialogues — NPC NEVER leaves until final closing line is acknowledged!
 	if state == "ACT1_RIAN_DIALOGUE":
@@ -615,8 +624,20 @@ func trigger_interact() -> void:
 		"home_coffee":
 			home_drank_coffee = true
 			_set_int("home_coffee", false)
-			sound.play_2d("sfx_coffee_pour", -2.5)
-			hud.show_subtitle("Sruput... Kopi hitam hangat lumayan bikin melek buat begadang sampai subuh.", 4.2)
+			if home_world != null:
+				if home_world.coffee_mug_node != null:
+					home_world.coffee_mug_node.visible = false
+				if home_world.kettle_node != null:
+					home_world.kettle_node.visible = false
+			sound.play_2d("sfx_coffee_pour", -2.0)
+			hud.show_subtitle("Menuang kopi hangat ke gelas... Sruput, lumayan bikin melek buat begadang sampai subuh.", 4.8)
+			player.play_coffee_sequence(func():
+				if home_world != null:
+					if home_world.coffee_mug_node != null:
+						home_world.coffee_mug_node.visible = true
+					if home_world.kettle_node != null:
+						home_world.kettle_node.visible = true
+			)
 			_check_home_ready()
 
 		"home_key":
@@ -654,8 +675,14 @@ func trigger_interact() -> void:
 
 		"store_coffee":
 			_set_int("store_coffee", false)
-			sound.play_2d("sfx_coffee_pour", -2.5)
-			hud.show_subtitle("Kopi panas di ruang gudang... jam 1 pagi rasanya sunyi sekali di sini.", 4.0)
+			if world.coffee_mug_node != null:
+				world.coffee_mug_node.visible = false
+			sound.play_2d("sfx_coffee_pour", -2.0)
+			hud.show_subtitle("Menuang kopi panas di ruang gudang... jam 1 pagi rasanya sunyi sekali di sini.", 4.5)
+			player.play_coffee_sequence(func():
+				if world != null and world.coffee_mug_node != null:
+					world.coffee_mug_node.visible = true
+			)
 
 		"logbook":
 			read_logbook = true
@@ -719,7 +746,8 @@ func trigger_interact() -> void:
 				front_door_open = false
 				world.set_door_open("front", false)
 				world.set_front_locked(true)
-				sound.play_2d("sfx_interact_click", -2.0)
+				player.play_key_unlock_sequence()
+				sound.play_2d("sfx_keys_jingle", -3.0)
 				hud.show_subtitle("Slot bawah pintu depan sudah dikunci rapat! Sekarang cek Monitor CCTV di kasir!", 4.0)
 				_set_int("front_door", true, "Pintu Depan Terkunci")
 				return
@@ -733,6 +761,8 @@ func trigger_interact() -> void:
 
 		"cashier_scan":
 			sound.play_2d("sfx_barcode_beep", -2.0)
+			if state in ["ACT1_HENDRA_WAIT", "ACT2_SARI_WAIT"]:
+				player.play_scan_item_sequence()
 			_set_int("cashier_scan", false)
 			dialogue_step = 0
 			player.controls_enabled = false
@@ -751,6 +781,7 @@ func trigger_interact() -> void:
 		"trash_indoor":
 			holding_trash = true
 			world.trash_bag_indoor.visible = false
+			player.set_trash_bag_visible(true)
 			_set_int("trash_indoor", false)
 			_set_int("dumpster_out", true)
 			world.cigarette_clue_node.visible = true
@@ -760,6 +791,7 @@ func trigger_interact() -> void:
 
 		"dumpster_out":
 			holding_trash = false
+			player.set_trash_bag_visible(false)
 			_set_int("dumpster_out", false)
 			_set_int("cig_clue", true)
 			sound.play_2d("sfx_interact_click", -2.0)
@@ -903,7 +935,7 @@ func _trigger_act5_blackout() -> void:
 	world.knock_rear_bucket_physically()
 	sound.set_power_state(false, true)
 	sound.play_3d(world, Vector3(2.8, 0.5, 5.5), "sfx_bucket_crash", 0.5, 22.0)
-	sound.play_3d(world, Vector3(4.8, 1.6, 4.4), "sfx_power_out", 1.0, 22.0)
+	sound.play_3d(world, Vector3(4.8, 1.6, 3.15), "sfx_power_out", 1.0, 22.0)
 	hud.trigger_glitch(1.0)
 	player.trigger_shake(0.8)
 
@@ -1057,6 +1089,14 @@ func update_episode(delta: float) -> void:
 	_update_focus()
 
 	match state:
+		"ACT1_EVENING_HANDOVER":
+			rian.face_point(player.global_position, delta, 4.5)
+			rian.play_anim("Idle", 0.25)
+
+		"ACT1_RIAN_DIALOGUE":
+			rian.face_point(player.global_position, delta, 6.0)
+			rian.play_anim("Talk", 0.22)
+
 		"ACT1_RIAN_LEAVE":
 			if rian.follow_path(1.48, delta, sound, world):
 				rian.visible = false
@@ -1071,6 +1111,14 @@ func update_episode(delta: float) -> void:
 				world.set_door_open("front", false)
 				_set_int("cashier_scan", true, "Layani Mas Hendra (Kasir)")
 				state = "ACT1_HENDRA_WAIT"
+
+		"ACT1_HENDRA_WAIT":
+			hendra.face_point(player.global_position, delta, 5.5)
+			hendra.play_anim("Idle", 0.25)
+
+		"ACT1_HENDRA_TALK":
+			hendra.face_point(player.global_position, delta, 6.0)
+			hendra.play_anim("Talk", 0.22)
 
 		"ACT1_HENDRA_EXIT":
 			if hendra.follow_path(1.55, delta, sound, world):
@@ -1091,6 +1139,14 @@ func update_episode(delta: float) -> void:
 				_set_int("cashier_scan", true, "Layani Mbak Sari (Kasir)")
 				state = "ACT2_SARI_WAIT"
 
+		"ACT2_SARI_WAIT":
+			sari.face_point(player.global_position, delta, 5.5)
+			sari.play_anim("Idle", 0.25)
+
+		"ACT2_SARI_TALK":
+			sari.face_point(player.global_position, delta, 6.0)
+			sari.play_anim("Talk", 0.22)
+
 		"ACT2_SARI_EXIT":
 			if sari.follow_path(1.6, delta, sound, world):
 				sari.visible = false
@@ -1102,8 +1158,29 @@ func update_episode(delta: float) -> void:
 
 		"ACT3_WAIT_INTRUDER":
 			if not hud.phone_open and not hud.doc_open and not hud.dialogue_open:
+				# Slow-burn F2F micro-scare: dark silhouette drifts silently past the front glass window then vanishes!
+				if _micro_scare_stage == 0 and _stage_timer < 4.5 and player.global_position.z > -5.5:
+					_micro_scare_stage = 1
+					_micro_scare_t = 0.0
+					intruder.visible = true
+					intruder.set_flashlight_on(false)
+					intruder.global_position = Vector3(-5.2, 0.0, -8.5)
+					intruder.play_anim("Walk", 0.1)
+					hud.trigger_glitch(0.26)
+					sound.play_2d("sfx_vhs_static", -12.0)
+				elif _micro_scare_stage == 1:
+					_micro_scare_t += delta
+					var u_ms := clampf(_micro_scare_t / 2.6, 0.0, 1.0)
+					intruder.global_position = Vector3(lerpf(-5.2, 5.4, u_ms), 0.0, -8.5)
+					intruder.face_point(Vector3(6.5, 0.0, -8.5), delta, 10.0)
+					intruder.play_anim("Walk", 0.15)
+					if u_ms >= 1.0:
+						_micro_scare_stage = 2
+						intruder.visible = false
+						hud.show_subtitle("Tunggu... barusan ada siluet orang melintas cepat di depan kaca toko?", 4.2)
 				_stage_timer -= delta
 				if _stage_timer <= 0.0:
+					_micro_scare_stage = 2
 					_spawn_intruder_visit()
 
 		"ACT3_INTRUDER_ENTER":
@@ -1113,6 +1190,14 @@ func update_episode(delta: float) -> void:
 				world.set_door_open("front", false)
 				_set_int("cashier_scan", true, "Bicara dengan Pria Berjaket Gelap")
 				state = "ACT3_INTRUDER_WAIT"
+
+		"ACT3_INTRUDER_WAIT":
+			intruder.face_point(player.global_position, delta, 5.0)
+			intruder.play_anim("Idle", 0.25)
+
+		"ACT3_INTRUDER_TALK":
+			intruder.face_point(player.global_position, delta, 5.5)
+			intruder.play_anim("Idle", 0.25)
 
 		"ACT3_INTRUDER_STARE":
 			_stage_timer -= delta

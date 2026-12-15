@@ -125,16 +125,33 @@ func _build_architecture() -> void:
 	AssetFactory.make_box_collider(self, Vector3(2.5, 3.0, 0.16), Vector3(-1.75, 1.5, -2.5), wall_mat)
 	AssetFactory.make_box_collider(self, Vector3(2.5, 3.0, 0.16), Vector3(1.75, 1.5, -2.5), wall_mat)
 	AssetFactory.make_box_collider(self, Vector3(1.2, 0.8, 0.16), Vector3(0.0, 2.6, -2.5), wall_mat)
-	# Balcony railing at Z = -4.45
-	AssetFactory.make_box_collider(self, Vector3(6.2, 1.1, 0.14), Vector3(0.0, 0.55, -4.45), dark_wood)
-	AssetFactory.make_box_collider(self, Vector3(0.14, 1.1, 2.0), Vector3(-3.0, 0.55, -3.5), dark_wood)
-	AssetFactory.make_box_collider(self, Vector3(0.14, 1.1, 2.0), Vector3(3.0, 0.55, -3.5), dark_wood)
+	# Open-slat realistic iron/wood Balcony Railing at Z = -4.45 (invisible solid collider + sleek posts & top rail!)
+	var rail_metal := AssetFactory.make_solid_material(Color(0.14, 0.15, 0.17), 0.45, 0.62)
+	AssetFactory.make_box_collider(self, Vector3(6.2, 1.15, 0.14), Vector3(0.0, 0.58, -4.45), null, true, false)
+	AssetFactory.make_box_collider(self, Vector3(0.14, 1.15, 2.0), Vector3(-3.0, 0.58, -3.5), null, true, false)
+	AssetFactory.make_box_collider(self, Vector3(0.14, 1.15, 2.0), Vector3(3.0, 0.58, -3.5), null, true, false)
+	# Top & bottom horizontal rails
+	AssetFactory.make_box_collider(self, Vector3(6.16, 0.06, 0.08), Vector3(0.0, 1.06, -4.45), dark_wood, false)
+	AssetFactory.make_box_collider(self, Vector3(6.16, 0.05, 0.06), Vector3(0.0, 0.14, -4.45), rail_metal, false)
+	AssetFactory.make_box_collider(self, Vector3(0.08, 0.06, 1.98), Vector3(-3.0, 1.06, -3.5), dark_wood, false)
+	AssetFactory.make_box_collider(self, Vector3(0.08, 0.06, 1.98), Vector3(3.0, 1.06, -3.5), dark_wood, false)
+	# Vertical balusters along front & sides
+	for bx in [-2.95, -2.35, -1.75, -1.15, -0.55, 0.05, 0.65, 1.25, 1.85, 2.45, 2.95]:
+		AssetFactory.make_box_collider(self, Vector3(0.035, 0.94, 0.035), Vector3(bx, 0.59, -4.45), rail_metal, false)
+	for bz in [-4.05, -3.55, -3.05]:
+		AssetFactory.make_box_collider(self, Vector3(0.035, 0.94, 0.035), Vector3(-3.0, 0.59, bz), rail_metal, false)
+		AssetFactory.make_box_collider(self, Vector3(0.035, 0.94, 0.035), Vector3(3.0, 0.59, bz), rail_metal, false)
 
-	# Architectural Trim & Thick Doorframes across Room 304!
+	# Architectural Trim & Thick Doorframes across Room 304 + Corridor!
 	AssetFactory.add_room_trim(self, -3.0, 3.0, -2.5, 2.5, 2.90)
 	AssetFactory.add_door_frame(self, Vector3(1.15, 0.0, 2.5), 1.10, 2.20, false)
 	AssetFactory.add_door_frame(self, Vector3(3.0, 0.0, 1.05), 0.98, 2.15, true)
 	AssetFactory.add_door_frame(self, Vector3(0.0, 0.0, -2.5), 1.08, 2.20, false)
+	# Corridor ceiling fluorescent fixture housings
+	var fluor_mat := AssetFactory.make_solid_material(Color(0.92, 0.96, 0.90), 0.3, 0.0, 1.1)
+	for flx in [1.1, -4.8]:
+		AssetFactory.make_box_collider(self, Vector3(1.15, 0.06, 0.18), Vector3(flx, 2.86, 3.6), fluor_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(0.65, 0.05, 0.16), Vector3(4.1, 2.86, 1.15), fluor_mat, false)
 
 	# Smooth-pivoting Doors
 	room_door_pivot = _make_door(Vector3(0.62, 0.0, 2.5), 1.06, 2.18, door_mat, dark_wood)
@@ -186,21 +203,20 @@ func _build_props() -> void:
 	var pillow_mat := AssetFactory.make_solid_material(Color(0.82, 0.80, 0.76), 0.92)
 	var metal_mat := AssetFactory.make_solid_material(Color(0.18, 0.20, 0.22), 0.35, 0.6)
 
-	# Real Sculpted Poly Haven CC0 Vintage Bed (left-north corner of Room 304 — Spot B Under Bed)
-	bed_node = AssetFactory.spawn_f2f("props/ph_vintage_day_bed.glb", 1.0)
-	bed_node.position = Vector3(-2.28, 0.08, -1.25)
-	bed_node.rotation_degrees.y = 90.0
+	# Realistic Indonesian Wooden Bed with Headboard Flush Against West Wall (ZERO overlap with drawer/TV!)
+	bed_node = AssetFactory.spawn_f2f("props/f2f_real_bed.glb", 0.96)
+	bed_node.position = Vector3(-1.86, 0.0, -1.68)
+	bed_node.rotation_degrees.y = -90.0
 	add_child(bed_node)
-	AssetFactory.make_box_collider(self, Vector3(1.18, 0.72, 2.05), Vector3(-2.28, 0.44, -1.25), null, true, false)
-	AssetFactory.add_contact_shadow(self, 1.45, 2.3, Vector3(-2.28, 0.0, -1.25))
+	AssetFactory.add_mesh_bounds_collider(self, bed_node, 0.06)
 
-	# Lived-In Floor Rug, Entrance Mat, Photorealistic Wall Clock, Fuse Box, Cage Light & Bookshelf!
-	var carpet := AssetFactory.spawn_f2f("interior/od_carpet.glb", 1.1)
-	carpet.position = Vector3(-0.1, 0.095, 0.15)
+	# Lived-In Floor Rug (flush on floor, zero floating!), Entrance Mat, Photorealistic Wall Clock & Flush Fuse Box!
+	var carpet := AssetFactory.spawn_f2f("interior/f2f_real_rug.glb", 1.12)
+	carpet.position = Vector3(-0.1, 0.002, 0.15)
 	add_child(carpet)
 
-	var mat_in := AssetFactory.spawn_f2f("interior/retro_mat.glb", 0.95)
-	mat_in.position = Vector3(1.15, 0.006, 2.05)
+	var mat_in := AssetFactory.spawn_f2f("interior/f2f_real_doormat.glb", 1.05)
+	mat_in.position = Vector3(1.15, 0.002, 1.98)
 	add_child(mat_in)
 
 	var clock := AssetFactory.spawn_f2f("props/ph_wall_clock.glb", 1.0)
@@ -208,18 +224,15 @@ func _build_props() -> void:
 	clock.rotation_degrees.y = -90.0
 	add_child(clock)
 
-	var kost_fuse := AssetFactory.spawn_f2f("props/ph_power_box_01.glb", 0.92)
-	kost_fuse.position = Vector3(2.15, 1.50, 2.38)
+	# Fuse box flush on South interior wall (front facing -Z into Room 304, compensating PropRoot -0.177 offset!)
+	var kost_fuse := AssetFactory.spawn_f2f("props/ph_power_box_01.glb", 0.72)
+	kost_fuse.position = Vector3(2.15, 1.24, 2.24)
 	kost_fuse.rotation_degrees.y = 180.0
 	add_child(kost_fuse)
 
-	var kost_cage := AssetFactory.spawn_f2f("props/ph_caged_hanging_light.glb", 1.0)
-	kost_cage.position = Vector3(0.0, 2.48, 0.0)
-	add_child(kost_cage)
-
-	# Rotating Ceiling Fan + Wall Switches + Indonesian 2026 Calendar + TATA TERTIB KOST Poster + Daily Clutter!
+	# Rotating Ceiling Fan centered cleanly on Room 304 ceiling (no hanging cage colliding with fan blades!)
 	ceiling_fan_node = AssetFactory.spawn_f2f("props/ph_ceiling_fan.glb", 1.0)
-	ceiling_fan_node.position = Vector3(0.0, 2.86, -0.55)
+	ceiling_fan_node.position = Vector3(0.0, 2.86, 0.0)
 	add_child(ceiling_fan_node)
 
 	var sw_room := AssetFactory.spawn_f2f("props/f2f_light_switch.glb", 1.15)
@@ -251,47 +264,61 @@ func _build_props() -> void:
 	var kost_gallon := AssetFactory.spawn_f2f("props/ph_plastic_bottle_gallon.glb", 1.0)
 	kost_gallon.position = Vector3(2.42, 0.0, 1.98)
 	add_child(kost_gallon)
+	AssetFactory.add_mesh_bounds_collider(self, kost_gallon, 0.04)
 	var kost_cleaner := AssetFactory.spawn_f2f("props/ph_all_purpose_cleaner.glb", 1.0)
-	kost_cleaner.position = Vector3(4.65, 0.0, 0.28)
+	kost_cleaner.position = Vector3(4.65, 0.0, 0.92)
 	add_child(kost_cleaner)
 	var kost_cbox := AssetFactory.spawn_f2f("props/ph_cardboard_box_01.glb", 0.95)
 	kost_cbox.position = Vector3(-1.45, 0.0, 2.02)
 	kost_cbox.rotation_degrees.y = -14.0
 	add_child(kost_cbox)
+	AssetFactory.add_mesh_bounds_collider(self, kost_cbox, 0.04)
 
-	# Wooden Wardrobe (Spot A) + Real Poly Haven Drawer, Worn Bookshelf, CRT TV & Desk Clutter!
-	wardrobe_node = AssetFactory.make_box_collider(self, Vector3(0.76, 2.02, 1.15), Vector3(-2.48, 1.01, 1.48), AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.62))
+	# Wooden Wardrobe with Double-Door Trim & Brass Handles (Spot A) + Real Poly Haven Drawer & CRT TV!
+	var ward_wood := AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.58)
+	var ward_trim := AssetFactory.make_solid_material(Color(0.16, 0.11, 0.075), 0.55)
+	var brass_mat := AssetFactory.make_solid_material(Color(0.76, 0.62, 0.30), 0.28, 0.78)
+	wardrobe_node = AssetFactory.make_box_collider(self, Vector3(0.76, 2.02, 1.15), Vector3(-2.48, 1.01, 1.48), ward_wood)
+	AssetFactory.make_box_collider(self, Vector3(0.80, 0.08, 1.22), Vector3(-2.48, 2.04, 1.48), ward_trim, false)
+	AssetFactory.make_box_collider(self, Vector3(0.03, 1.92, 0.03), Vector3(-2.09, 1.01, 1.48), ward_trim, false)
+	for hz in [1.38, 1.58]:
+		AssetFactory.make_box_collider(self, Vector3(0.04, 0.14, 0.025), Vector3(-2.08, 1.06, hz), brass_mat, false)
 	AssetFactory.add_contact_shadow(self, 1.05, 1.45, Vector3(-2.48, 0.0, 1.48))
 	var drawer_k := AssetFactory.spawn_f2f("props/ph_vintage_wooden_drawer_01.glb", 0.86)
-	drawer_k.position = Vector3(-2.56, 0.0, 0.25)
+	drawer_k.position = Vector3(-2.52, 0.0, 0.20)
 	drawer_k.rotation_degrees.y = 90.0
 	add_child(drawer_k)
+	AssetFactory.add_mesh_bounds_collider(self, drawer_k, 0.04)
 	var tv := AssetFactory.spawn_f2f("props/ph_television_02.glb", 0.92)
-	tv.position = Vector3(-2.54, 0.99, 0.25)
+	tv.position = Vector3(-2.50, 0.99, 0.20)
 	tv.rotation_degrees.y = 90.0
 	add_child(tv)
-	var desk_lamp_prop := AssetFactory.spawn_f2f("props/ph_desk_lamp_arm_01.glb", 1.0)
-	desk_lamp_prop.position = Vector3(2.62, 0.78, -1.72)
-	desk_lamp_prop.rotation_degrees.y = -125.0
-	add_child(desk_lamp_prop)
 	var kost_alarm := AssetFactory.spawn_f2f("props/ph_alarm_clock_01.glb", 1.05)
-	kost_alarm.position = Vector3(2.58, 0.78, -0.68)
+	kost_alarm.position = Vector3(2.60, 0.78, -0.62)
 	kost_alarm.rotation_degrees.y = -75.0
 	add_child(kost_alarm)
-	var kost_kettle := AssetFactory.spawn_f2f("props/ph_vintage_electric_kettle.glb", 0.95)
-	kost_kettle.position = Vector3(2.55, 0.78, -1.52)
+	var kost_kettle := AssetFactory.spawn_f2f("props/ph_vintage_electric_kettle.glb", 0.92)
+	kost_kettle.position = Vector3(2.58, 0.78, -1.52)
 	kost_kettle.rotation_degrees.y = -110.0
 	add_child(kost_kettle)
 	var kost_cigs := AssetFactory.spawn_f2f("props/ph_cigarette_pack.glb", 1.15)
-	kost_cigs.position = Vector3(2.35, 0.78, -0.78)
+	kost_cigs.position = Vector3(2.26, 0.78, -0.82)
 	kost_cigs.rotation_degrees.y = 35.0
 	add_child(kost_cigs)
 	var kost_trash := AssetFactory.spawn_f2f("props/ph_trashbag.glb", 0.72)
-	kost_trash.position = Vector3(2.45, 0.0, -2.08)
+	kost_trash.position = Vector3(1.62, 0.0, -2.14)
 	add_child(kost_trash)
+	AssetFactory.add_mesh_bounds_collider(self, kost_trash, 0.03)
 
-	# Study Desk + Detailed Realistic Laptop (Word Thesis BAB IV + WhatsApp Web screen, NOT a white box!)
-	AssetFactory.make_box_collider(self, Vector3(0.75, 0.78, 1.45), Vector3(2.45, 0.39, -1.25), wood_mat)
+	# Realistic Multi-Part Wooden Study Desk (Textured tabletop + 4 legs + side drawer cabinet — NOT a solid brown cube!)
+	var desk_wood := AssetFactory.make_pbr_material("kost_floor_wood", Vector3(2.0, 2.0, 1.0), 0.50, 0.05)
+	AssetFactory.make_box_collider(self, Vector3(0.75, 0.78, 1.45), Vector3(2.45, 0.39, -1.25), null, true, false)
+	AssetFactory.make_box_collider(self, Vector3(0.76, 0.055, 1.46), Vector3(2.45, 0.752, -1.25), desk_wood, false)
+	AssetFactory.make_box_collider(self, Vector3(0.70, 0.72, 0.44), Vector3(2.45, 0.36, -1.73), ward_wood, false)
+	for dy in [0.58, 0.38, 0.18]:
+		AssetFactory.make_box_collider(self, Vector3(0.03, 0.02, 0.12), Vector3(2.09, dy, -1.73), brass_mat, false)
+	for lx in [2.12, 2.78]:
+		AssetFactory.make_box_collider(self, Vector3(0.055, 0.73, 0.055), Vector3(lx, 0.365, -0.56), ward_trim, false)
 	AssetFactory.add_contact_shadow(self, 1.0, 1.7, Vector3(2.45, 0.0, -1.25))
 
 	laptop_node = AssetFactory.make_box_collider(self, Vector3(0.32, 0.026, 0.44), Vector3(2.42, 0.793, -1.15), metal_mat, false)
@@ -337,6 +364,7 @@ func _build_props() -> void:
 	chair.position = Vector3(1.80, 0.0, -1.12)
 	chair.rotation_degrees.y = 96.0
 	add_child(chair)
+	AssetFactory.add_mesh_bounds_collider(self, chair, 0.04)
 
 	var desk_blamp := AssetFactory.spawn_f2f("interior/od_banker_lamp.glb", 1.0)
 	desk_blamp.position = Vector3(2.48, 0.78, -0.74)
@@ -344,60 +372,130 @@ func _build_props() -> void:
 	add_child(desk_blamp)
 
 	var desk_books := AssetFactory.spawn_f2f("interior/od_books.glb", 1.0)
-	desk_books.position = Vector3(2.58, 0.78, -1.72)
+	desk_books.position = Vector3(2.60, 0.78, -1.86)
 	desk_books.rotation_degrees.y = 22.0
 	add_child(desk_books)
 
 	var bag_prop := AssetFactory.spawn_psx_prop("backpack.glb", 1.1)
-	bag_prop.position = Vector3(2.22, 0.0, -2.14)
+	bag_prop.position = Vector3(2.38, 0.0, -2.18)
 	bag_prop.rotation_degrees.y = 35.0
 	add_child(bag_prop)
-	AssetFactory.add_contact_shadow(self, 0.50, 0.50, Vector3(2.22, 0.0, -2.14))
+	AssetFactory.add_mesh_bounds_collider(self, bag_prop, 0.03)
+	AssetFactory.add_contact_shadow(self, 0.50, 0.50, Vector3(2.38, 0.0, -2.18))
 
 	var room_trash := AssetFactory.spawn_f2f("interior/od_wastebasket.glb", 1.0)
 	room_trash.position = Vector3(2.28, 0.0, -0.34)
 	add_child(room_trash)
+	AssetFactory.add_mesh_bounds_collider(self, room_trash, 0.03)
 	AssetFactory.add_contact_shadow(self, 0.45, 0.45, Vector3(2.28, 0.0, -0.34))
 
-	# Food delivery bag, detailed ceramic tea/coffee mug, and detailed Manila Envelope on desk!
-	coffee_mug_node = AssetFactory.spawn_psx_detail("prop_coffee_mug.glb", 1.15)
-	coffee_mug_node.position = Vector3(2.26, 0.78, -1.52)
+	# Realistic Stoneware Mug, Food Delivery Bundle (Real 3D Bag + Cup Noodle — NOT plain brown box!), & Manila Envelope!
+	coffee_mug_node = AssetFactory.spawn_f2f("props/f2f_coffee_mug.glb", 1.15)
+	coffee_mug_node.position = Vector3(2.24, 0.78, -1.52)
 	add_child(coffee_mug_node)
 
-	food_desk_node = AssetFactory.make_box_collider(self, Vector3(0.24, 0.28, 0.20), Vector3(2.38, 0.92, -1.72), AssetFactory.make_solid_material(Color(0.74, 0.56, 0.36), 0.85), false)
+	food_desk_node = _make_food_delivery_bundle(Vector3(2.26, 0.78, -1.82), -22.0)
 	food_desk_node.visible = false
 	envelope_desk_node = AssetFactory.spawn_psx_detail("prop_envelope.glb", 1.2)
-	envelope_desk_node.position = Vector3(2.32, 0.785, -0.68)
+	envelope_desk_node.position = Vector3(2.26, 0.785, -0.64)
 	envelope_desk_node.rotation_degrees.y = -15.0
 	envelope_desk_node.visible = false
 	add_child(envelope_desk_node)
 
-	# Real PSX Bathroom Fixtures (Toilet & Sink inside Kamar 304 Bathroom!)
+	# Glossy Porcelain Bathroom Fixtures PROPERLY FACING INTO THE BATHROOM (-X, backs flush against East wall X=5.1!)
+	var porcelain_mat := AssetFactory.make_solid_material(Color(0.86, 0.87, 0.85), 0.16, 0.04)
 	var toilet := AssetFactory.spawn_psx_world("psx_toilet.glb", 0.95)
-	toilet.position = Vector3(4.65, 0.0, 0.35)
-	toilet.rotation_degrees.y = -90.0
+	toilet.position = Vector3(4.78, 0.0, 0.42)
+	toilet.rotation_degrees.y = 90.0
+	_tint_meshes(toilet, porcelain_mat)
 	add_child(toilet)
+	AssetFactory.add_mesh_bounds_collider(self, toilet, 0.04)
 	var sink := AssetFactory.spawn_psx_world("psx_sink.glb", 0.95)
-	sink.position = Vector3(4.72, 0.0, 1.85)
-	sink.rotation_degrees.y = -90.0
+	sink.position = Vector3(4.82, 0.0, 1.88)
+	sink.rotation_degrees.y = 90.0
+	_tint_meshes(sink, porcelain_mat)
 	add_child(sink)
+	AssetFactory.add_mesh_bounds_collider(self, sink, 0.04)
+	# Bathroom Mirror centered squarely above sink (zero overlap with upper vent window!)
+	AssetFactory.make_box_collider(self, Vector3(0.04, 0.64, 0.50), Vector3(5.07, 1.48, 1.88), ward_trim, false)
+	AssetFactory.make_box_collider(self, Vector3(0.02, 0.56, 0.42), Vector3(5.05, 1.48, 1.88), AssetFactory.make_solid_material(Color(0.62, 0.70, 0.74), 0.08, 0.88), false)
 
-	# Second eerie paper note slipped under Room 304 door in Act 3!
-	under_door_note_node = AssetFactory.make_box_collider(self, Vector3(0.22, 0.015, 0.16), Vector3(1.15, 0.012, 2.15), AssetFactory.make_solid_material(Color(0.92, 0.90, 0.84), 0.88, 0.0, 0.18), false)
+	# Second eerie paper note slipped under Room 304 door in Act 3 (resting cleanly ON TOP of doormat!)
+	under_door_note_node = Node3D.new()
+	under_door_note_node.position = Vector3(1.15, 0.024, 1.98)
+	under_door_note_node.rotation_degrees.y = 188.0
+	var note_mi := MeshInstance3D.new()
+	var note_q := QuadMesh.new()
+	note_q.size = Vector2(0.28, 0.20)
+	note_mi.mesh = note_q
+	note_mi.rotation_degrees.x = -90.0
+	note_mi.material_override = AssetFactory.make_psx_texture_material("res://assets/textures/under_door_note.png", Vector3.ONE, 0.85, 0.0, 0.16)
+	under_door_note_node.add_child(note_mi)
 	under_door_note_node.visible = false
+	add_child(under_door_note_node)
 
-	# Bathroom upper ventilation window
-	vent_window_node = AssetFactory.make_box_collider(self, Vector3(0.12, 0.42, 0.78), Vector3(5.06, 2.1, 1.15), AssetFactory.make_solid_material(Color(0.12, 0.16, 0.22), 0.3, 0.4), false)
+	# Detailed Framed Frosted-Glass Louver Bathroom Ventilation Window (NOT a plain dark box!)
+	vent_window_node = Node3D.new()
+	vent_window_node.position = Vector3(5.06, 2.08, 1.15)
+	add_child(vent_window_node)
+	var vent_glass := AssetFactory.make_solid_material(Color(0.22, 0.28, 0.36), 0.22, 0.10, 0.35)
+	AssetFactory.make_box_collider(vent_window_node, Vector3(0.10, 0.05, 0.84), Vector3(0.0, 0.21, 0.0), ward_trim, false)
+	AssetFactory.make_box_collider(vent_window_node, Vector3(0.10, 0.05, 0.84), Vector3(0.0, -0.21, 0.0), ward_trim, false)
+	AssetFactory.make_box_collider(vent_window_node, Vector3(0.10, 0.46, 0.05), Vector3(0.0, 0.0, -0.40), ward_trim, false)
+	AssetFactory.make_box_collider(vent_window_node, Vector3(0.10, 0.46, 0.05), Vector3(0.0, 0.0, 0.40), ward_trim, false)
+	for ly in [-0.12, 0.0, 0.12]:
+		var slat := MeshInstance3D.new()
+		var sm := BoxMesh.new()
+		sm.size = Vector3(0.02, 0.10, 0.74)
+		slat.mesh = sm
+		slat.position = Vector3(0.0, ly, 0.0)
+		slat.rotation_degrees.z = 26.0
+		slat.material_override = vent_glass
+		vent_window_node.add_child(slat)
 
-	# Corridor stairwell delivery table + food bag (at far left end of hallway X = -6.6)
-	AssetFactory.make_box_collider(self, Vector3(0.75, 0.78, 1.05), Vector3(-6.75, 0.39, 3.6), wood_mat)
-	food_hallway_node = AssetFactory.make_box_collider(self, Vector3(0.26, 0.30, 0.22), Vector3(-6.68, 0.93, 3.55), AssetFactory.make_solid_material(Color(0.76, 0.58, 0.38), 0.85), false)
+	# REAL Kost Lantai 2 Stairwell Exit Door + Illuminated Green "KELUAR / TANGGA LT. 1" Sign at West End of Corridor (X = -7.38)!
+	var exit_door_mat := AssetFactory.make_solid_material(Color(0.22, 0.24, 0.26), 0.48, 0.55)
+	var exit_glass_mat := AssetFactory.make_solid_material(Color(0.28, 0.34, 0.40), 0.16, 0.20, 0.22)
+	var push_bar_mat := AssetFactory.make_solid_material(Color(0.76, 0.78, 0.80), 0.28, 0.82)
+	AssetFactory.add_door_frame(self, Vector3(-7.38, 0.0, 3.60), 1.32, 2.22, true)
+	AssetFactory.make_box_collider(self, Vector3(0.08, 2.18, 1.26), Vector3(-7.38, 1.09, 3.60), exit_door_mat, false)
+	# Frosted stairwell vision glass panes + metal crash/push bar
+	AssetFactory.make_box_collider(self, Vector3(0.10, 0.72, 0.38), Vector3(-7.37, 1.62, 3.30), exit_glass_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(0.10, 0.72, 0.38), Vector3(-7.37, 1.62, 3.90), exit_glass_mat, false)
+	AssetFactory.make_box_collider(self, Vector3(0.04, 2.16, 0.03), Vector3(-7.34, 1.09, 3.60), ward_trim, false)
+	AssetFactory.make_box_collider(self, Vector3(0.06, 0.06, 0.92), Vector3(-7.32, 1.02, 3.60), push_bar_mat, false)
+	# Glowing green "KELUAR EXIT — TANGGA TURUN LANTAI 1" illuminated exit box above door!
+	AssetFactory.make_box_collider(self, Vector3(0.08, 0.24, 0.68), Vector3(-7.36, 2.46, 3.60), ward_trim, false)
+	var exit_sign := MeshInstance3D.new()
+	var es_q := QuadMesh.new()
+	es_q.size = Vector2(0.64, 0.20)
+	exit_sign.mesh = es_q
+	exit_sign.position = Vector3(-7.31, 2.46, 3.60)
+	exit_sign.rotation_degrees.y = 90.0
+	exit_sign.material_override = AssetFactory.make_psx_texture_material("res://assets/textures/kost_exit_sign.png", Vector3.ONE, 0.3, 0.0, 1.25, Color(0.85, 1.0, 0.88))
+	add_child(exit_sign)
+	var exit_glow := OmniLight3D.new()
+	exit_glow.position = Vector3(-6.95, 2.45, 3.60)
+	exit_glow.light_color = Color(0.32, 0.95, 0.52)
+	exit_glow.light_energy = 0.65
+	exit_glow.omni_range = 3.8
+	add_child(exit_glow)
+
+	# Corridor delivery table tucked cleanly along North corridor wall beside Exit Door (NOT blocking the exit!)
+	var hall_table := AssetFactory.spawn_f2f("props/ph_coffee_table_01.glb", 0.92)
+	hall_table.position = Vector3(-6.15, 0.0, 2.95)
+	hall_table.rotation_degrees.y = 0.0
+	add_child(hall_table)
+	AssetFactory.add_mesh_bounds_collider(self, hall_table, 0.04)
+	food_hallway_node = _make_food_delivery_bundle(Vector3(-6.15, 0.42, 2.95), 18.0)
 	food_hallway_node.visible = false
 
-	# Corridor Doors for neighboring rooms 301, 302, 303
+	# Corridor Doors + Frames + Brass Handles for neighboring rooms 301, 302, 303
 	var door_mat := AssetFactory.make_pbr_material("kost_wood_door", Vector3.ONE, 0.62)
 	for rx in [-5.4, -3.2, -1.1]:
 		AssetFactory.make_box_collider(self, Vector3(1.0, 2.15, 0.08), Vector3(rx, 1.075, 4.60), door_mat, false)
+		AssetFactory.add_door_frame(self, Vector3(rx, 0.0, 4.60), 1.02, 2.16, false)
+		AssetFactory.make_box_collider(self, Vector3(0.035, 0.10, 0.05), Vector3(rx + 0.36, 1.04, 4.55), brass_mat, false)
 
 	# 100% DRY MOONLIT SUMMER NIGHT / EVENING REAL NEIGHBORHOOD OUTSIDE BALCONY!
 	moon_dir = DirectionalLight3D.new()
@@ -503,16 +601,43 @@ func _build_props() -> void:
 		st.position = side_t
 		add_child(st)
 
-	# Distant courtyard dark silhouette seen from balcony in Act 2 (real rigged PSX Intruder playing Idle!)
-	balcony_shadow_node = AssetFactory.spawn_psx_rigged("psx_intruder.glb")
+	# Distant courtyard dark silhouette seen from balcony in Act 2 (Cohesive Custom Foto-3 Khaki-Cap Intruder!)
+	balcony_shadow_node = AssetFactory.spawn_f2f("mixamo/mixamo_stranger.glb", 1.0)
 	balcony_shadow_node.position = Vector3(-2.4, -3.2, -11.2)
 	balcony_shadow_node.rotation_degrees.y = 18.0
 	balcony_shadow_node.visible = false
 	add_child(balcony_shadow_node)
 	var b_anim := balcony_shadow_node.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	if b_anim != null and b_anim.has_animation("Idle"):
-		b_anim.get_animation("Idle").loop_mode = Animation.LOOP_LINEAR
-		b_anim.play("Idle")
+	if b_anim != null:
+		var idle_name := "Breathing_Idle" if b_anim.has_animation("Breathing_Idle") else ("Idle" if b_anim.has_animation("Idle") else "")
+		if idle_name != "":
+			b_anim.get_animation(idle_name).loop_mode = Animation.LOOP_LINEAR
+			b_anim.play(idle_name)
+
+
+func _tint_meshes(node: Node, mat: Material) -> void:
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).material_override = mat
+	for c in node.get_children():
+		_tint_meshes(c, mat)
+
+
+func _make_food_delivery_bundle(pos: Vector3, yaw_deg: float) -> Node3D:
+	var grp := Node3D.new()
+	grp.position = pos
+	grp.rotation_degrees.y = yaw_deg
+	add_child(grp)
+	var bag := AssetFactory.spawn_f2f("props/retro_bag.glb", 0.85)
+	bag.position = Vector3(0.0, 0.0, 0.0)
+	grp.add_child(bag)
+	var noodle := AssetFactory.spawn_f2f("props/sig_noodle.glb", 1.05)
+	noodle.position = Vector3(0.16, 0.0, 0.06)
+	grp.add_child(noodle)
+	var chips := AssetFactory.spawn_f2f("props/sig_chips.glb", 0.85)
+	chips.position = Vector3(-0.14, 0.0, 0.08)
+	chips.rotation_degrees.y = 28.0
+	grp.add_child(chips)
+	return grp
 
 
 func set_time_of_day(tod: String) -> void:
@@ -622,10 +747,10 @@ func _setup_hiding_spots() -> void:
 		{
 			"id": "kost_underbed",
 			"name": "Kolong Kasur",
-			"interact_pos": Vector3(-1.65, 0.45, -1.25),
-			"enter_pos": Vector3(-2.15, 0.0, -1.25),
-			"exit_pos": Vector3(-1.15, 0.0, -1.25),
-			"look_yaw": -PI * 0.5,
+			"interact_pos": Vector3(-1.55, 0.45, -0.85),
+			"enter_pos": Vector3(-1.86, 0.0, -1.68),
+			"exit_pos": Vector3(-1.45, 0.0, -0.58),
+			"look_yaw": PI,
 			"look_pitch": -0.02,
 			"eye_height": 0.44,
 			"max_yaw": 0.60,
@@ -634,7 +759,7 @@ func _setup_hiding_spots() -> void:
 			"id": "kost_bathroom",
 			"name": "Pojok Kamar Mandi",
 			"interact_pos": Vector3(4.3, 0.9, 1.9),
-			"enter_pos": Vector3(4.52, 0.0, 1.95),
+			"enter_pos": Vector3(4.32, 0.0, 1.85),
 			"exit_pos": Vector3(3.85, 0.0, 1.35),
 			"look_yaw": PI * 0.5,
 			"look_pitch": -0.02,

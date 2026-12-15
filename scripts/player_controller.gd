@@ -13,6 +13,23 @@ var camera_viewmodel: Node3D
 var walkie_viewmodel: Node3D
 var binocs_viewmodel: Node3D
 var cockpit_viewmodel: Node3D
+var coffee_rig: Node3D
+var coffee_mug_vm: Node3D
+var coffee_kettle_vm: Node3D
+var coffee_stream_vm: Node3D
+var coffee_liquid_vm: MeshInstance3D
+var coffee_foam_vm: MeshInstance3D
+var coffee_steam_puffs: Array[MeshInstance3D] = []
+var key_vm: Node3D
+var scan_item_vm: Node3D
+var eat_snack_vm: Node3D
+var trash_bag_vm: Node3D
+var _chore_type := ""
+var _chore_t := -1.0
+var _chore_dur := 1.0
+var _coffee_anim_t := -1.0
+var _coffee_anim_dur := 3.5
+var _coffee_done_cb: Callable
 var _binocs_zoom := false
 var flashlight_spot: SpotLight3D
 var flash_strobe: OmniLight3D
@@ -63,12 +80,13 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(56.0)
 	floor_snap_length = 0.35
 	floor_stop_on_slope = true
+	wall_min_slide_angle = deg_to_rad(12.0)
 	max_slides = 6
 
 	var col := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
-	cap.radius = 0.27
-	cap.height = 1.65
+	cap.radius = 0.25
+	cap.height = 1.66
 	col.shape = cap
 	col.position.y = 0.85
 	add_child(col)
@@ -128,6 +146,141 @@ func _ready() -> void:
 	binocs_viewmodel.rotation_degrees = Vector3(0.0, 180.0, 0.0)
 	binocs_viewmodel.visible = false
 	viewmodel_root.add_child(binocs_viewmodel)
+
+	# First-Person Coffee/Tea Pour & Drink Rig (Glazed Stoneware Mug + Kettle + Translucent Amber Coffee Stream + Crema + Steam!)
+	coffee_rig = Node3D.new()
+	coffee_rig.visible = false
+	viewmodel_root.add_child(coffee_rig)
+
+	coffee_mug_vm = AssetFactory.spawn_f2f("props/f2f_coffee_mug.glb", 1.05)
+	coffee_mug_vm.position = Vector3(-0.15, -0.22, -0.36)
+	coffee_rig.add_child(coffee_mug_vm)
+
+	# Rising glossy espresso-amber coffee surface inside mug
+	coffee_liquid_vm = MeshInstance3D.new()
+	var lq_cyl := CylinderMesh.new()
+	lq_cyl.top_radius = 0.0355
+	lq_cyl.bottom_radius = 0.0325
+	lq_cyl.height = 0.012
+	coffee_liquid_vm.mesh = lq_cyl
+	var lq_mat := StandardMaterial3D.new()
+	lq_mat.albedo_color = Color(0.24, 0.11, 0.04)
+	lq_mat.roughness = 0.08
+	lq_mat.metallic = 0.05
+	lq_mat.emission_enabled = true
+	lq_mat.emission = Color(0.22, 0.10, 0.035)
+	lq_mat.emission_energy_multiplier = 0.18
+	coffee_liquid_vm.material_override = lq_mat
+	coffee_liquid_vm.position = Vector3(0.0, 0.022, 0.0)
+	coffee_mug_vm.add_child(coffee_liquid_vm)
+
+	# Warm golden-brown bubbling crema foam ring on top of coffee surface
+	coffee_foam_vm = MeshInstance3D.new()
+	var fm_torus := TorusMesh.new()
+	fm_torus.inner_radius = 0.014
+	fm_torus.outer_radius = 0.034
+	coffee_foam_vm.mesh = fm_torus
+	coffee_foam_vm.scale = Vector3(1.0, 0.25, 1.0)
+	var fm_mat := StandardMaterial3D.new()
+	fm_mat.albedo_color = Color(0.62, 0.42, 0.22, 0.85)
+	fm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fm_mat.roughness = 0.55
+	fm_mat.emission_enabled = true
+	fm_mat.emission = Color(0.55, 0.36, 0.18)
+	fm_mat.emission_energy_multiplier = 0.22
+	coffee_foam_vm.material_override = fm_mat
+	coffee_foam_vm.position = Vector3(0.0, 0.006, 0.0)
+	coffee_liquid_vm.add_child(coffee_foam_vm)
+
+	# 3 ultra-subtle faint vertical steam wisps drifting above hot coffee (never opaque cartoon bubbles!)
+	coffee_steam_puffs.clear()
+	for si in range(3):
+		var puff := MeshInstance3D.new()
+		var sp := CylinderMesh.new()
+		sp.top_radius = 0.011
+		sp.bottom_radius = 0.004
+		sp.height = 0.042
+		puff.mesh = sp
+		var smat := StandardMaterial3D.new()
+		smat.albedo_color = Color(0.95, 0.93, 0.90, 0.065)
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		puff.material_override = smat
+		puff.position = Vector3(0.0, 0.115 + si * 0.028, 0.0)
+		puff.visible = false
+		coffee_mug_vm.add_child(puff)
+		coffee_steam_puffs.append(puff)
+
+	coffee_kettle_vm = AssetFactory.spawn_f2f("props/ph_vintage_electric_kettle.glb", 0.78)
+	coffee_kettle_vm.position = Vector3(0.18, -0.04, -0.38)
+	coffee_kettle_vm.rotation_degrees = Vector3(0.0, -90.0, 0.0)
+	coffee_rig.add_child(coffee_kettle_vm)
+
+	# Translucent Glossy Dark-Espresso Pouring Stream (rich espresso-brown liquid + subtle golden specular streak + impact crema!)
+	coffee_stream_vm = Node3D.new()
+	coffee_stream_vm.position = Vector3(-0.08, -0.10, -0.36)
+	coffee_stream_vm.visible = false
+	coffee_rig.add_child(coffee_stream_vm)
+
+	var st_outer := MeshInstance3D.new()
+	var st_cyl := CylinderMesh.new()
+	st_cyl.top_radius = 0.0048
+	st_cyl.bottom_radius = 0.0026
+	st_cyl.height = 0.168
+	st_outer.mesh = st_cyl
+	var st_mat := StandardMaterial3D.new()
+	st_mat.albedo_color = Color(0.20, 0.085, 0.028, 0.90)
+	st_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	st_mat.roughness = 0.04
+	st_mat.metallic = 0.04
+	st_mat.emission_enabled = true
+	st_mat.emission = Color(0.28, 0.12, 0.038)
+	st_mat.emission_energy_multiplier = 0.24
+	st_outer.material_override = st_mat
+	coffee_stream_vm.add_child(st_outer)
+
+	var st_core := MeshInstance3D.new()
+	var st_c2 := CylinderMesh.new()
+	st_c2.top_radius = 0.0018
+	st_c2.bottom_radius = 0.0010
+	st_c2.height = 0.164
+	st_core.mesh = st_c2
+	var core_mat := StandardMaterial3D.new()
+	core_mat.albedo_color = Color(0.55, 0.30, 0.11, 0.45)
+	core_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	core_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	st_core.material_override = core_mat
+	st_core.position = Vector3(0.0012, 0.0, 0.0016)
+	coffee_stream_vm.add_child(st_core)
+
+	var splash_ring := MeshInstance3D.new()
+	var spr := TorusMesh.new()
+	spr.inner_radius = 0.005
+	spr.outer_radius = 0.016
+	splash_ring.mesh = spr
+	splash_ring.position = Vector3(0.0, -0.078, 0.0)
+	splash_ring.scale = Vector3(1.0, 0.45, 1.0)
+	splash_ring.material_override = fm_mat
+	coffee_stream_vm.add_child(splash_ring)
+
+	# First-Person Tactile Daily-Routine Chore Viewmodels (Key Unlock, Cashier Swipe, Cup Noodle Meal, Trash Bag Carry!)
+	key_vm = AssetFactory.spawn_psx_detail("prop_key.glb", 2.0)
+	key_vm.visible = false
+	viewmodel_root.add_child(key_vm)
+
+	scan_item_vm = AssetFactory.spawn_f2f("props/sig_chips.glb", 0.36)
+	scan_item_vm.visible = false
+	viewmodel_root.add_child(scan_item_vm)
+
+	eat_snack_vm = AssetFactory.spawn_f2f("props/sig_noodle.glb", 0.62)
+	eat_snack_vm.visible = false
+	viewmodel_root.add_child(eat_snack_vm)
+
+	trash_bag_vm = AssetFactory.spawn_f2f("city/city_trashbag.glb", 0.48)
+	trash_bag_vm.position = Vector3(0.24, -0.25, -0.44)
+	trash_bag_vm.rotation_degrees = Vector3(8.0, -28.0, 10.0)
+	trash_bag_vm.visible = false
+	viewmodel_root.add_child(trash_bag_vm)
 
 	cockpit_viewmodel = AssetFactory.spawn_ep3("custom/ep3_steering_cockpit.glb", 1.0)
 	cockpit_viewmodel.position = Vector3(0.0, -0.09, -0.36)
@@ -189,6 +342,185 @@ func set_phone_visible(on: bool, glow_in_dark: bool) -> void:
 
 func set_box_visible(on: bool) -> void:
 	box_viewmodel.visible = on
+
+
+func set_trash_bag_visible(on: bool) -> void:
+	if on:
+		_chore_type = ""
+		if key_vm != null:
+			key_vm.visible = false
+		if scan_item_vm != null:
+			scan_item_vm.visible = false
+		if eat_snack_vm != null:
+			eat_snack_vm.visible = false
+	if trash_bag_vm != null:
+		trash_bag_vm.visible = on
+
+
+func play_key_unlock_sequence() -> void:
+	_chore_type = "key"
+	_chore_t = 0.0
+	_chore_dur = 1.05
+	if key_vm != null:
+		key_vm.visible = true
+	if scan_item_vm != null:
+		scan_item_vm.visible = false
+	if eat_snack_vm != null:
+		eat_snack_vm.visible = false
+
+
+func play_scan_item_sequence() -> void:
+	_chore_type = "scan"
+	_chore_t = 0.0
+	_chore_dur = 0.95
+	if scan_item_vm != null:
+		scan_item_vm.visible = true
+	if key_vm != null:
+		key_vm.visible = false
+	if eat_snack_vm != null:
+		eat_snack_vm.visible = false
+
+
+func play_eat_snack_sequence() -> void:
+	_chore_type = "eat"
+	_chore_t = 0.0
+	_chore_dur = 2.15
+	if eat_snack_vm != null:
+		eat_snack_vm.visible = true
+	if key_vm != null:
+		key_vm.visible = false
+	if scan_item_vm != null:
+		scan_item_vm.visible = false
+
+
+func _update_chore_anim(delta: float) -> void:
+	if _chore_t < 0.0:
+		return
+	_chore_t += delta
+	var u := clampf(_chore_t / maxf(0.1, _chore_dur), 0.0, 1.0)
+	if _chore_t >= _chore_dur:
+		_chore_t = -1.0
+		_chore_type = ""
+		if key_vm != null:
+			key_vm.visible = false
+		if scan_item_vm != null:
+			scan_item_vm.visible = false
+		if eat_snack_vm != null:
+			eat_snack_vm.visible = false
+		return
+
+	if _chore_type == "key" and key_vm != null:
+		# Raise brass key -> insert forward -> twist 90 deg -> pull back
+		var raise := sin(minf(1.0, u * 1.15) * PI)
+		var twist := smoothstep(0.32, 0.72, u) * 95.0
+		key_vm.position = Vector3(0.08, lerpf(-0.34, -0.08, raise), lerpf(-0.26, -0.44, raise))
+		key_vm.rotation_degrees = Vector3(14.0, -90.0, twist)
+	elif _chore_type == "scan" and scan_item_vm != null:
+		# Cashier right-to-left barcode swipe past scanner!
+		var arc := sin(u * PI)
+		scan_item_vm.position = Vector3(lerpf(0.28, -0.26, u), -0.26 + arc * 0.14, -0.38 - arc * 0.06)
+		scan_item_vm.rotation_degrees = Vector3(12.0 * arc, lerpf(-35.0, 35.0, u), -16.0 * sin(u * TAU))
+	elif _chore_type == "eat" and eat_snack_vm != null:
+		# Lift warm cup noodle toward mouth with two subtle eating nods!
+		var lift := sin(u * PI)
+		var bob := sin(u * PI * 4.0) * 0.015 * lift
+		eat_snack_vm.position = Vector3(lerpf(0.22, -0.02, lift), lerpf(-0.38, -0.14, lift) + bob, lerpf(-0.40, -0.26, lift))
+		eat_snack_vm.rotation_degrees = Vector3(lerpf(4.0, 22.0, lift), -18.0, 6.0 * lift)
+
+
+func play_coffee_sequence(on_done := Callable()) -> void:
+	_coffee_anim_t = 0.0
+	_coffee_anim_dur = 3.45
+	_coffee_done_cb = on_done
+	if coffee_rig != null:
+		coffee_rig.visible = true
+	_update_coffee_anim(0.0)
+
+
+func set_coffee_preview_frame(t: float) -> void:
+	_coffee_anim_t = t
+	if coffee_rig != null:
+		coffee_rig.visible = (t >= 0.0)
+	if t >= 0.0:
+		_update_coffee_anim(0.0)
+
+
+func _update_coffee_anim(delta: float) -> void:
+	if _coffee_anim_t < 0.0 or coffee_rig == null:
+		return
+	_coffee_anim_t += delta
+	var t := _coffee_anim_t
+	if t >= _coffee_anim_dur:
+		_coffee_anim_t = -1.0
+		coffee_rig.visible = false
+		if coffee_stream_vm != null:
+			coffee_stream_vm.visible = false
+		if _coffee_done_cb.is_valid():
+			var cb := _coffee_done_cb
+			_coffee_done_cb = Callable()
+			cb.call()
+		return
+
+	# Phase 1 (0.00..0.55s): Raise mug & kettle smoothly into view (Y=0 points spout LEFT directly toward mug!)
+	if t < 0.55:
+		var u := smoothstep(0.0, 1.0, t / 0.55)
+		coffee_mug_vm.position = Vector3(-0.14, lerpf(-0.46, -0.23, u), -0.38)
+		coffee_mug_vm.rotation_degrees = Vector3(6.0, 24.0, 0.0)
+		coffee_kettle_vm.position = Vector3(lerpf(0.38, 0.09, u), lerpf(-0.38, -0.05, u), -0.39)
+		coffee_kettle_vm.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+		coffee_stream_vm.visible = false
+		coffee_liquid_vm.position.y = 0.02
+	# Phase 2 (0.55..1.85s): Tilt kettle spout down toward mug & pour hot dark coffee stream while liquid rises!
+	elif t < 1.85:
+		var u := (t - 0.55) / 1.30
+		var pour_env := clampf(u * 3.5, 0.0, 1.0) * clampf((1.0 - u) * 3.8, 0.0, 1.0)
+		coffee_mug_vm.position = Vector3(-0.14, -0.23, -0.38)
+		coffee_mug_vm.rotation_degrees = Vector3(6.0, 24.0, 0.0)
+		coffee_kettle_vm.position = Vector3(0.055, -0.055 + pour_env * 0.015, -0.38)
+		# Y=0 points spout LEFT (-X) directly over mug; +Z roll tilts spout cleanly downward into mug!
+		coffee_kettle_vm.rotation_degrees = Vector3(0.0, 0.0, lerpf(0.0, 42.0, pour_env))
+		var pouring := u > 0.14 and u < 0.86
+		coffee_stream_vm.visible = pouring
+		if pouring:
+			coffee_stream_vm.position = Vector3(-0.122, -0.092, -0.38)
+			coffee_stream_vm.rotation_degrees = Vector3(0.0, 0.0, -10.0)
+			coffee_stream_vm.scale = Vector3(0.88 + sin(t * 42.0) * 0.14, 1.08, 0.88 + cos(t * 36.0) * 0.14)
+		coffee_liquid_vm.position.y = lerpf(0.042, 0.088, clampf(u, 0.0, 1.0))
+		if coffee_foam_vm != null:
+			coffee_foam_vm.visible = u > 0.15
+			coffee_foam_vm.rotation.y = t * 1.4
+		for si in range(coffee_steam_puffs.size()):
+			var puff := coffee_steam_puffs[si]
+			puff.visible = u > 0.22
+			var ph := fmod(t * 0.9 + float(si) * 0.33, 1.0)
+			puff.position = Vector3(sin(t * 3.0 + float(si) * 2.1) * 0.014, 0.095 + ph * 0.10, cos(t * 2.5 + float(si)) * 0.010)
+			var sc := lerpf(0.7, 1.8, ph)
+			puff.scale = Vector3(sc, sc * 0.85, sc)
+	# Phase 3 (1.85..2.95s): Lower kettle offscreen & lift steaming mug to mouth for a sip!
+	elif t < 2.95:
+		var u := (t - 1.85) / 1.10
+		var k_out := smoothstep(0.0, 1.0, clampf(u * 2.2, 0.0, 1.0))
+		coffee_kettle_vm.position = Vector3(lerpf(0.075, 0.48, k_out), lerpf(-0.045, -0.45, k_out), -0.38)
+		coffee_kettle_vm.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+		coffee_stream_vm.visible = false
+		var sip := sin(u * PI)
+		coffee_mug_vm.position = Vector3(lerpf(-0.14, -0.02, sip), lerpf(-0.23, -0.09, sip), lerpf(-0.38, -0.25, sip))
+		coffee_mug_vm.rotation_degrees = Vector3(lerpf(6.0, 28.0, sip), 24.0, lerpf(0.0, -8.0, sip))
+		coffee_liquid_vm.position.y = 0.082
+		for si in range(coffee_steam_puffs.size()):
+			var puff := coffee_steam_puffs[si]
+			puff.visible = true
+			var ph := fmod(t * 0.9 + float(si) * 0.33, 1.0)
+			puff.position = Vector3(sin(t * 3.0 + float(si)) * 0.012, 0.095 + ph * 0.09, 0.0)
+	# Phase 4 (2.95..3.45s): Lower mug smoothly away!
+	else:
+		var u := smoothstep(0.0, 1.0, (t - 2.95) / 0.50)
+		coffee_kettle_vm.position = Vector3(0.48, -0.45, -0.38)
+		coffee_stream_vm.visible = false
+		for puff in coffee_steam_puffs:
+			puff.visible = false
+		coffee_mug_vm.position = Vector3(-0.14, lerpf(-0.23, -0.52, u), -0.38)
+		coffee_mug_vm.rotation_degrees = Vector3(6.0, 24.0, 0.0)
 
 
 func set_camera_item_visible(on: bool) -> void:
@@ -349,10 +681,14 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _physics_process(delta: float) -> void:
 	_idle_phase += delta
+	if _coffee_anim_t >= 0.0:
+		_update_coffee_anim(delta)
+	if _chore_t >= 0.0:
+		_update_chore_anim(delta)
 
-	# Smooth angular damping removes stiff robotic camera snaps
-	_smooth_yaw = lerp_angle(_smooth_yaw, yaw, minf(1.0, delta * 24.0))
-	_smooth_pitch = lerpf(_smooth_pitch, pitch, minf(1.0, delta * 24.0))
+	# Smooth responsive look damping (instant feel on iPhone touch without robotic snaps)
+	_smooth_yaw = lerp_angle(_smooth_yaw, yaw, minf(1.0, delta * 28.0))
+	_smooth_pitch = lerpf(_smooth_pitch, pitch, minf(1.0, delta * 28.0))
 
 	if not active_hiding_spot.is_empty():
 		# Smooth tween slide into hiding spot instead of instant teleport!
@@ -391,7 +727,8 @@ func _physics_process(delta: float) -> void:
 		# Subtle bumpy gravel suspension & steering cockpit visual response
 		_eye_height = 1.48 + sin(_idle_phase * (7.0 + absf(drive_speed) * 1.6)) * 0.014 * minf(1.0, absf(drive_speed) / 4.0)
 		if cockpit_viewmodel != null:
-			cockpit_viewmodel.rotation.y = _smooth_yaw
+			# cockpit_viewmodel is already a child of head_pivot (which rotates by _smooth_yaw!) — apply subtle steering lean only!
+			cockpit_viewmodel.rotation.y = -_drive_steer * 0.045
 			cockpit_viewmodel.rotation.z = -_drive_steer * 0.045
 		_sync_camera(delta)
 		return
@@ -423,9 +760,9 @@ func _physics_process(delta: float) -> void:
 		if flash_strobe != null:
 			flash_strobe.light_energy = 16.0 * (_flash_timer / 0.24)
 
-	# Realistic human acceleration / friction inertia + real gravity for stairs & forest terrain!
+	# Realistic human acceleration / crisp stop inertia + real gravity for stairs & terrain!
 	var target_vel := wish_dir * max_speed
-	var accel := 9.5 if wish_dir.length() > 0.05 else 11.0
+	var accel := 10.5 if wish_dir.length() > 0.05 else 14.0
 	velocity.x = lerpf(velocity.x, target_vel.x, minf(1.0, delta * accel))
 	velocity.z = lerpf(velocity.z, target_vel.z, minf(1.0, delta * accel))
 	if is_on_floor():

@@ -68,6 +68,8 @@ var _breath_stamina := 1.0
 var _unheld_danger := 0.0
 var _jumpscare_timer := 0.0
 var _caught_reason := ""
+var _ep2_micro_scare_done := false
+var _ep2_micro_timer := 0.0
 
 const PATROL_POINTS := [
 	{"pos": Vector3(1.15, 0.0, 2.0), "pause": 1.8, "look": Vector3(0.0, 1.0, 0.0)},
@@ -99,7 +101,7 @@ func _register_interactables() -> void:
 		{"id": "ep2_laptop", "pos": Vector3(2.42, 0.9, -1.15), "label": "Selesaikan Revisi Skripsi di Laptop", "enabled": false, "dist": 2.4},
 		{"id": "ep2_balcony_door", "pos": Vector3(0.0, 1.15, -2.5), "label": "Buka Pintu Balkon", "enabled": true, "dist": 2.5},
 		{"id": "ep2_balcony_check", "pos": Vector3(0.0, 1.1, -4.1), "label": "Tengok Halaman Bawah dari Balkon", "enabled": false, "dist": 2.6},
-		{"id": "ep2_food_hall", "pos": Vector3(-6.68, 0.95, 3.55), "label": "Ambil Makanan & Amplop Cokelat", "enabled": false, "dist": 2.6},
+		{"id": "ep2_food_hall", "pos": Vector3(-6.15, 0.72, 2.95), "label": "Ambil Makanan & Amplop Cokelat", "enabled": false, "dist": 2.6},
 		{"id": "ep2_food_desk", "pos": Vector3(2.38, 0.9, -1.68), "label": "Taruh Makanan di Meja Belajar", "enabled": false, "dist": 2.5},
 		{"id": "ep2_envelope", "pos": Vector3(2.32, 0.85, -0.68), "label": "Buka Amplop Cokelat '304'", "enabled": false, "dist": 2.5},
 		{"id": "ep2_vent_check", "pos": Vector3(4.95, 1.9, 1.15), "label": "Periksa Jendela Ventilasi Kamar Mandi", "enabled": false, "dist": 2.6},
@@ -167,6 +169,8 @@ func _reset_state() -> void:
 	_act5_elapsed = 0.0
 	_breath_stamina = 1.0
 	_unheld_danger = 0.0
+	_ep2_micro_scare_done = false
+	_ep2_micro_timer = 0.0
 	messages.clear()
 	active_replies.clear()
 	unread_chat = false
@@ -187,6 +191,7 @@ func _reset_state() -> void:
 	intruder.set_sneak_mode(false)
 	intruder.set_flashlight_on(false)
 	player.set_box_visible(false)
+	player.set_trash_bag_visible(false)
 	player.set_phone_visible(false, false)
 	hud.set_phone_open(false)
 	hud.set_peephole_open(false)
@@ -397,13 +402,19 @@ func trigger_interact() -> void:
 		"ep2_tea":
 			drank_evening_tea = true
 			_set_int("ep2_tea", false)
-			sound.play_2d("sfx_coffee_pour", -2.5)
-			hud.show_subtitle("Sruput... Teh hangat bikin capek bimbingan agak reda. Saatnya duduk kerjain revisi BAB IV sampai malam.", 4.2)
-			_interlude_next = "nightfall"
-			state = "INTRO"
-			_intro_chars = 0.0
+			if world.coffee_mug_node != null:
+				world.coffee_mug_node.visible = false
+			sound.play_2d("sfx_coffee_pour", -2.0)
+			hud.show_subtitle("Menuang teh hangat ke gelas... Sruput, capek bimbingan agak reda.", 3.6)
 			player.controls_enabled = false
-			hud.show_intro("")
+			player.play_coffee_sequence(func():
+				if world != null and world.coffee_mug_node != null:
+					world.coffee_mug_node.visible = true
+				_interlude_next = "nightfall"
+				state = "INTRO"
+				_intro_chars = 0.0
+				hud.show_intro("")
+			)
 
 		"ep2_laptop":
 			_set_int("ep2_laptop", false)
@@ -456,7 +467,8 @@ func trigger_interact() -> void:
 			room_door_open = false
 			world.set_room_door_open(false)
 			sound.play_2d("sfx_interact_click", -3.0)
-			hud.show_subtitle("Makanan ditaruh. Buka Amplop Cokelat aneh di samping laptop itu sekarang.", 4.2)
+			player.play_eat_snack_sequence()
+			hud.show_subtitle("Makanan ditaruh & sempat mencicipi sebentar... tapi tunggu, buka Amplop Cokelat aneh di samping laptop itu sekarang.", 4.6)
 			hud.set_objective("Buka dan baca isi Amplop Cokelat '304' di Meja Belajar [E].")
 
 		"ep2_envelope":
@@ -498,6 +510,7 @@ func trigger_interact() -> void:
 				world.set_room_door_open(true)
 				sound.play_2d("sfx_keys_jingle", -2.5)
 				sound.play_3d(world, Vector3(1.15, 1.2, 2.5), "sfx_door_open", -2.0)
+				player.play_key_unlock_sequence()
 				_set_int("ep2_room_door", true, "Tutup Pintu Kamar 304")
 				hud.show_subtitle("Akhirnya sampai kamar... langsung seduh teh hangat di meja belajar dulu.", 4.2)
 				return
@@ -511,7 +524,8 @@ func trigger_interact() -> void:
 				room_door_open = false
 				world.set_room_door_open(false)
 				world.set_chain_locked(true)
-				sound.play_2d("sfx_interact_click", -1.5)
+				sound.play_2d("sfx_keys_jingle", -2.0)
+				player.play_key_unlock_sequence()
 				hud.show_subtitle("Grendel rantai pintu Kamar 304 sudah terpasang kuat!", 3.6)
 				_set_int("ep2_room_door", true, "Pintu Terkunci Rantai")
 				_check_ready_for_knock1()
@@ -707,6 +721,17 @@ func update_episode(delta: float) -> void:
 		return
 
 	_update_focus()
+
+	# Slow-burn micro-scare during Act 3: subtle doorknob rattle & hallway light flicker before knocks begin!
+	if state == "ACT3_VENT_AND_LOCK" and not _ep2_micro_scare_done:
+		if not hud.phone_open and not hud.doc_open and not hud.dialogue_open:
+			_ep2_micro_timer += delta
+			if _ep2_micro_timer >= 4.2:
+				_ep2_micro_scare_done = true
+				flicker_active = true
+				sound.play_3d(world, Vector3(1.15, 1.15, 2.55), "sfx_door_rattle", -7.5, 14.0)
+				hud.trigger_glitch(0.24)
+				hud.show_subtitle("Krek... gagang pintu depan barusan bergerak pelan sekali dari luar. Padahal koridor sepi.", 4.8)
 
 	# Pause story knock timers while player is still reading Phone/Document so Dina's chat finishes naturally!
 	if state == "ACT4_KNOCK_2" and _stage_timer > 0.0:

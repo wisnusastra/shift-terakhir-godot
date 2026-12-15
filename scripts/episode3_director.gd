@@ -34,6 +34,9 @@ var _breath_stamina := 1.0
 var _step_snd_timer := 0.0
 var _whistle_cd := 0.0
 var _ended := false
+var _ep3_unlocked_tower := false
+var _ep3_treeline_stage := 0  # 0=idle, 1=watching_from_treeline, 2=vanished
+var _ep3_treeline_t := 0.0
 
 var interactables: Array = []
 var focused_interactable: Dictionary = {}
@@ -90,6 +93,9 @@ func start_episode() -> void:
 	_climax_stage = 0
 	_climax_timer = 0.0
 	_breath_stamina = 1.0
+	_ep3_unlocked_tower = false
+	_ep3_treeline_stage = 0
+	_ep3_treeline_t = 0.0
 	radio_messages.clear()
 	radio_replies.clear()
 	_radio_context = ""
@@ -101,15 +107,16 @@ func start_episode() -> void:
 	world.skull_omen_group.visible = false
 	world.ritual_group.visible = false
 	world.stalker_cultist.visible = false
+	world.stalker_torch_enabled = true
 	world.camera_pickup_node.visible = true
-	if world.warung_truck_node != null:
-		world.warung_truck_node.visible = true
+	world.set_warung_truck_active(true)
 
 	_init_interactables()
 	player.controls_enabled = false
 	player.set_driving_mode(false)
 	player.set_phone_visible(false, false)
 	player.set_box_visible(false)
+	player.set_trash_bag_visible(false)
 	player.set_camera_item_visible(false)
 	player.set_flashlight(false)
 	player.set_spawn(Vector3(-1.4, 0.0, 65.2), 0.72, -0.02)
@@ -288,16 +295,16 @@ func trigger_interact() -> void:
 	match id:
 		"warung_coffee":
 			_set_int("warung_coffee", false)
-			sound.play_2d("sfx_coffee_pour", -2.5)
-			hud.show_subtitle("Sruput... Kopi tubruk hangat sebelum jaga malam. Penjaga warung tadi berbisik soal 2 pendaki yang belum turun dari Sektor Utara.", 5.6)
+			sound.play_2d("sfx_coffee_pour", -2.0)
+			player.play_coffee_sequence()
+			hud.show_subtitle("Menuang kopi tubruk hangat... Penjaga warung tadi berbisik soal 2 pendaki yang belum turun dari Sektor Utara.", 5.6)
 			hud.set_objective("Prolog: Naik Mobil 4x4 Ranger di depan warung & berkendara ke Pos Gerbang Selatan [E].")
 
 		"drive_truck_start":
 			_set_int("drive_truck_start", false)
 			_set_int("warung_coffee", false)
 			phase = "act0_driving"
-			if world.warung_truck_node != null:
-				world.warung_truck_node.visible = false
+			world.set_warung_truck_active(false)
 			player.set_spawn(Vector3(0.0, 0.0, 60.5), 0.0, -0.02)
 			player.set_driving_mode(true)
 			sound.set_truck_engine(true, 1.0)
@@ -337,6 +344,10 @@ func trigger_interact() -> void:
 				sound.play_2d("sfx_door_rattle", -4.0, 0.04)
 				hud.show_subtitle("Pintu Menara 07 terkunci! Ambil kunci dulu dari Pak Darman di Pos Gerbang Selatan.", 4.5)
 				return
+			if not _ep3_unlocked_tower:
+				_ep3_unlocked_tower = true
+				sound.play_2d("sfx_keys_jingle", -2.5, 0.04)
+				player.play_key_unlock_sequence()
 			door_open = not door_open
 			world.set_tower_door_open(door_open)
 			sound.play_2d("sfx_door_open", -5.0, 0.05)
@@ -491,6 +502,8 @@ func _begin_act5_siege() -> void:
 	_set_int("hide_bed", true)
 	_set_int("escape_pickup", false)
 
+	_ep3_treeline_stage = 2
+	world.stalker_torch_enabled = true
 	world.stalker_cultist.visible = true
 	world.stalker_cultist.position = Vector3(-2.2, 0.0, 7.2)
 	world.play_stalker_anim("Walk")
@@ -547,6 +560,36 @@ func update_episode(delta: float) -> void:
 	sound.set_acoustic_zone("indoor" if inside_cabin else "outdoor")
 	if phase in ["act2_night_outage", "act3_return_tower", "act4_ritual"]:
 		player.set_flashlight(not inside_cabin or not generator_fixed, 4.6)
+
+	# Slow-burn treeline micro-scare: lone motionless robed figure at North treeline while player is in cabin!
+	if phase in ["act1_radio_done", "act2_night_outage"]:
+		if _ep3_treeline_stage == 0 and inside_cabin:
+			_ep3_treeline_stage = 1
+			_ep3_treeline_t = 0.0
+			world.stalker_torch_enabled = false
+			if world.stalker_torch_light != null:
+				world.stalker_torch_light.light_energy = 0.0
+			world.stalker_cultist.visible = true
+			world.stalker_cultist.position = Vector3(3.2, 0.0, -17.5)
+			world.stalker_cultist.rotation_degrees.y = 0.0
+			world.play_stalker_anim("Idle")
+		elif _ep3_treeline_stage == 1:
+			if not inside_cabin:
+				_ep3_treeline_stage = 2
+				world.stalker_cultist.visible = false
+				world.stalker_torch_enabled = true
+			else:
+				var look_dir := (Vector3(3.2, 1.5, -17.5) - player.camera.global_position).normalized()
+				var cam_fwd := -player.camera.global_transform.basis.z
+				if cam_fwd.dot(look_dir) > 0.72:
+					_ep3_treeline_t += delta
+					if _ep3_treeline_t >= 0.85:
+						_ep3_treeline_stage = 2
+						world.stalker_cultist.visible = false
+						world.stalker_torch_enabled = true
+						hud.trigger_glitch(0.30)
+						sound.play_2d("sfx_forest_whistle", -12.0, 0.03)
+						hud.show_subtitle("Tunggu... barusan ada sosok berjubah berdiri diam di tepi hutan Utara?! Begitu dilihat langsung hilang...", 5.2)
 
 	# Auto-trigger Act 4 once player climbs back into Menara 07 in Act 3!
 	if phase == "act3_return_tower" and inside_cabin:

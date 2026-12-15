@@ -690,7 +690,7 @@ func _build_cctv_ui() -> void:
 	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lbl.add_theme_font_size_override("font_size", 16)
 	lbl.add_theme_color_override("font_color", Color(0.55, 0.92, 0.62))
-	lbl.text = "DVR CCTV JAYA MART — 4 CHANNEL LIVE FEED"
+	lbl.text = "DVR CCTV PUNI MART — 4 CHANNEL LIVE FEED"
 	top.add_child(lbl)
 
 	var btn_close := _make_button("Tutup Monitor [E / ESC]", Color(0.24, 0.1, 0.1), Color(0.65, 0.25, 0.25), 14)
@@ -890,7 +890,7 @@ func _build_title_screen() -> void:
 	_apply_font(_menu_rec_label, _font_mono)
 	_menu_rec_label.add_theme_font_size_override("font_size", 12)
 	_menu_rec_label.add_theme_color_override("font_color", Color(0.88, 0.28, 0.28, 0.92))
-	_menu_rec_label.text = "● REC  ARCHIVE v2.1   |   REAL STORIES FROM SOCIAL MEDIA SURVEYS"
+	_menu_rec_label.text = "● REC  ARCHIVE v2.2   |   REAL STORIES FROM SOCIAL MEDIA SURVEYS"
 	_menu_home_view.add_child(_menu_rec_label)
 
 	# Left Editorial Hero Column (Logo + Tagline + Vertical Nav Stack)
@@ -1093,7 +1093,7 @@ func _build_menu_episodes_view(sx: float) -> void:
 			"ep": 1,
 			"case": "CASE #01  •  16:30 WIB  •  5 BABAK",
 			"title": "SHIFT TERAKHIR",
-			"loc": "Rumah & Jaya Mart 24 Jam",
+			"loc": "Rumah & Puni Mart 24 Jam",
 			"desc": "Berangkat shift malam sendirian di minimarket pinggir jalan. Tepat pukul 01:00 WIB, pria berjaket gelap berdiri menatap dari balik kaca depan.",
 			"cover": "res://assets/ui/cover_ep1.png",
 			"accent": Color(0.84, 0.24, 0.24),
@@ -1827,7 +1827,7 @@ func _process(delta: float) -> void:
 	if rec_label != null and rec_label.visible:
 		rec_label.text = "%s REC  %s" % [rec_dot, _clock_raw]
 	if _menu_rec_label != null and title_overlay.visible:
-		_menu_rec_label.text = "%s REC  ARCHIVE v2.1   |   REAL STORIES FROM SOCIAL MEDIA SURVEYS" % rec_dot
+		_menu_rec_label.text = "%s REC  ARCHIVE v2.2   |   REAL STORIES FROM SOCIAL MEDIA SURVEYS" % rec_dot
 	if _splash_active and splash_overlay != null:
 		_splash_t += delta
 		if _splash_t < 0.85:

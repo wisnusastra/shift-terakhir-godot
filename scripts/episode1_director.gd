@@ -4,14 +4,14 @@ extends Node
 const INTRO_TEXT := (
 	"Berdasarkan kisah nyata pekerja shift malam di pinggir kota, November 2023.\n\n"
 	+ "Sore itu jam 16:30 WIB, langit masih terang saat pesan Rian masuk minta tukar shift malam.\n"
-	+ "Aku cuma berniat menyeduh kopi, ambil kunci motor, dan berangkat ke Jaya Mart seperti biasa...\n"
+	+ "Aku cuma berniat menyeduh kopi, ambil kunci motor, dan berangkat ke Puni Mart seperti biasa...\n"
 	+ "Andai aku tahu malam itu akan jadi shift terakhirku."
 )
 
 const COMMUTE_TEXT := (
-	"18:45 WIB — PERJALANAN MENUJU JAYA MART\n\n"
+	"18:45 WIB — PERJALANAN MENUJU PUNI MART\n\n"
 	+ "Langit senja mulai gelap saat motor matic-ku melaju menyusuri jalan raya pinggir kota.\n"
-	+ "Lampu neon biru-merah 'JAYA MART 24 JAM' sudah terlihat di ujung tikungan.\n"
+	+ "Lampu neon biru-merah 'PUNI MART 24 JAM' sudah terlihat di ujung tikungan.\n"
 	+ "Rian masih menunggu di meja kasir untuk serah terima shift..."
 )
 
@@ -136,25 +136,25 @@ func _register_interactables() -> void:
 		{"id": "home_coffee", "pos": Vector3(2.75, 0.92, 0.72), "label": "Seduh & Minum Kopi Sore", "enabled": false, "dist": 2.4},
 		{"id": "home_key", "pos": Vector3(-1.42, 0.85, -2.00), "label": "Ambil Kunci Motor di Meja", "enabled": false, "dist": 2.4},
 		{"id": "home_door", "pos": Vector3(0.0, 1.15, -3.0), "label": "Buka Pintu Depan Rumah", "enabled": false, "dist": 2.6},
-		{"id": "home_scooter", "pos": Vector3(1.65, 0.8, -6.4), "label": "Naik Motor — Berangkat ke Jaya Mart", "enabled": false, "dist": 3.0},
+		{"id": "home_scooter", "pos": Vector3(1.65, 0.8, -6.4), "label": "Naik Motor — Berangkat ke Puni Mart", "enabled": false, "dist": 3.0},
 		# Act 1 — Evening Handover with Rian (StoreWorld, 18:45 WIB)
 		{"id": "rian_talk", "pos": Vector3(-1.4, 1.25, -2.5), "label": "Ngobrol Serah Terima Shift dengan Rian", "enabled": false, "dist": 2.8},
 		# Acts 2-5 — Midnight Shift, Investigation & Horror Climax
 		{"id": "logbook", "pos": Vector3(-2.58, 1.08, -1.62), "label": "Baca Buku Log Shift Malam", "enabled": false, "dist": 2.4},
-		{"id": "store_coffee", "pos": Vector3(-1.85, 0.92, 5.05), "label": "Minum Kopi Hangat di Gudang", "enabled": false, "dist": 2.4},
+		{"id": "store_coffee", "pos": Vector3(-1.88, 0.92, 5.02), "label": "Minum Kopi Hangat di Gudang", "enabled": false, "dist": 2.4},
 		{"id": "box_backroom", "pos": Vector3(0.25, 0.4, 4.65), "label": "Ambil Kardus Minuman", "enabled": false, "dist": 2.4},
 		{"id": "rear_door_check", "pos": Vector3(2.8, 1.0, 5.75), "label": "Periksa Pintu Belakang & Ember", "enabled": false, "dist": 2.6},
 		{"id": "fridge_restock", "pos": Vector3(3.0, 1.1, 1.3), "label": "Taruh Kardus di Kulkas", "enabled": false, "dist": 2.6},
 		{"id": "trash_indoor", "pos": Vector3(-4.25, 0.4, 0.95), "label": "Ambil Kantong Sampah", "enabled": false, "dist": 2.4},
-		{"id": "dumpster_out", "pos": Vector3(-6.2, 0.7, -8.4), "label": "Buang Sampah ke Bak Luar", "enabled": false, "dist": 2.8},
+		{"id": "dumpster_out", "pos": Vector3(-4.75, 0.7, -6.65), "label": "Buang Sampah ke Bak Luar", "enabled": false, "dist": 2.8},
 		{"id": "cig_clue", "pos": Vector3(-5.1, 0.15, -7.2), "label": "Periksa Puntung Rokok Menyala", "enabled": false, "dist": 2.5},
 		{"id": "office_report", "pos": Vector3(-2.68, 0.9, 5.22), "label": "Baca Berkas Laporan CCTV Cabang Timur", "enabled": false, "dist": 2.5},
 		{"id": "spare_key", "pos": Vector3(-2.12, 0.9, 5.22), "label": "Ambil Kunci Cadangan Kasir", "enabled": false, "dist": 2.5},
 		{"id": "cashier_scan", "pos": Vector3(-2.45, 1.15, -2.55), "label": "Scan Barang Pelanggan", "enabled": false, "dist": 2.6},
 		{"id": "cctv_monitor", "pos": Vector3(-2.52, 1.2, -3.15), "label": "Cek Monitor CCTV 4-Channel", "enabled": true, "dist": 2.5},
 		{"id": "front_door", "pos": Vector3(0.0, 1.2, -5.9), "label": "Buka Pintu Depan", "enabled": true, "dist": 2.6},
-		{"id": "backroom_door", "pos": Vector3(0.0, 1.2, 2.2), "label": "Buka Pintu Gudang", "enabled": true, "dist": 2.6},
-		{"id": "scooter_clue", "pos": Vector3(3.2, 0.8, -9.8), "label": "Periksa Motor Gelap di Parkiran", "enabled": false, "dist": 2.9},
+		{"id": "backroom_door", "pos": Vector3(0.0, 1.2, 2.0), "label": "Buka Pintu Gudang", "enabled": true, "dist": 2.6},
+		{"id": "scooter_clue", "pos": Vector3(3.6, 0.8, -10.4), "label": "Periksa Motor Gelap di Parkiran", "enabled": false, "dist": 2.9},
 	]
 	for spot in world.hiding_spots:
 		interactables.append({
@@ -340,7 +340,7 @@ func _begin_home_act0() -> void:
 	_set_int("home_door", true, "Buka Pintu Depan Rumah")
 	sound.play_3d(home_world, Vector3(-1.55, 0.72, 2.35), "sfx_alarm_clock", -2.0, 12.0)
 	hud.show_subtitle("16:30 WIB... Alarm sore bunyi. Matikan alarm, seduh kopi dulu, dan cek HP.", 5.2)
-	_push_chat("them", "Dik!! Sori banget mendadak, ibuku masuk UGD... bisa gantiin shift malamku di Jaya Mart nanti jam 7 nggak? Aku tunggu di toko buat serah terima ya.", ["Bisa Yan, tenang aja. Aku siap-siap & ngopi dulu di rumah.", "Waduh semoga cepat sembuh Yan! Aku langsung otw bentar lagi."], "home_chat")
+	_push_chat("them", "Dik!! Sori banget mendadak, ibuku masuk UGD... bisa gantiin shift malamku di Puni Mart nanti jam 7 nggak? Aku tunggu di toko buat serah terima ya.", ["Bisa Yan, tenang aja. Aku siap-siap & ngopi dulu di rumah.", "Waduh semoga cepat sembuh Yan! Aku langsung otw bentar lagi."], "home_chat")
 	hud.set_objective("Babak 1 (Sore di Rumah): Matikan alarm, minum kopi sore, dan ambil Kunci Motor di meja depan [E].")
 
 
@@ -367,7 +367,7 @@ func _begin_evening_handover() -> void:
 	rian.global_position = Vector3(-1.35, 0.0, -2.45)
 	rian.face_point(Vector3(0.0, 0.0, -5.8), 1.0, 100.0)
 	rian.play_anim("Idle", 0.0)
-	hud.show_subtitle("Sampai di Jaya Mart. Langit senja masih jingga... Rian sudah menunggu di dekat kasir.", 4.8)
+	hud.show_subtitle("Sampai di Puni Mart. Langit senja masih jingga... Rian sudah menunggu di dekat kasir.", 4.8)
 	hud.set_objective("Babak 2 (Senja 18:45 WIB): Masuk toko dan temui Rian di Meja Kasir untuk serah terima shift [E].")
 
 
@@ -629,7 +629,6 @@ func trigger_interact() -> void:
 					home_world.coffee_mug_node.visible = false
 				if home_world.kettle_node != null:
 					home_world.kettle_node.visible = false
-			sound.play_2d("sfx_coffee_pour", -2.0)
 			hud.show_subtitle("Menuang kopi hangat ke gelas... Sruput, lumayan bikin melek buat begadang sampai subuh.", 4.8)
 			player.play_coffee_sequence(func():
 				if home_world != null:
@@ -677,7 +676,6 @@ func trigger_interact() -> void:
 			_set_int("store_coffee", false)
 			if world.coffee_mug_node != null:
 				world.coffee_mug_node.visible = false
-			sound.play_2d("sfx_coffee_pour", -2.0)
 			hud.show_subtitle("Menuang kopi panas di ruang gudang... jam 1 pagi rasanya sunyi sekali di sini.", 4.5)
 			player.play_coffee_sequence(func():
 				if world != null and world.coffee_mug_node != null:
@@ -688,11 +686,11 @@ func trigger_interact() -> void:
 			read_logbook = true
 			_set_int("logbook", false)
 			_open_doc(
-				"BUKU LOG SHIFT MALAM — JAYA MART",
+				"BUKU LOG SHIFT MALAM — PUNI MART",
 				"Tanggal: 14 November 2023\nPetugas Shift Sore: Rian\n\n"
 				+ "- Stok air mineral kulkas menipis, 1 kardus cadangan ada di Ruang Gudang.\n"
 				+ "- CATATAN PENTING: Gerendel pintu belakang gudang patah sore tadi, sementara diganjel ember cat.\n"
-				+ "- PERINGATAN PUSAT: Minggu lalu Jaya Mart Cabang Timur disusupi pria berjaket gelap yang berpura-pura meminjam toilet gudang. Jangan pernah izinkan orang asing masuk ruang belakang!\n"
+				+ "- PERINGATAN PUSAT: Minggu lalu Puni Mart Cabang Timur disusupi pria berjaket gelap yang berpura-pura meminjam toilet gudang. Jangan pernah izinkan orang asing masuk ruang belakang!\n"
 				+ "- Berkas laporan detail CCTV cabang Timur disimpan di meja Kantor Gudang.",
 				"after_logbook"
 			)
@@ -815,7 +813,7 @@ func trigger_interact() -> void:
 			_set_int("office_report", false)
 			_open_doc(
 				"LAPORAN INSIDEN CCTV — CABANG TIMUR",
-				"INTERNAL JAYA MART — RAHASIA\n\n"
+				"INTERNAL PUNI MART — RAHASIA\n\n"
 				+ "Kronologi 7 November 2023 pukul 01:50 WIB:\n"
 				+ "1. Pelaku datang memakai jaket gelap / mantel hujan & topi rendah.\n"
 				+ "2. Mengendarai motor matic hitam dengan plat belakang ditutup lakban (terbaca sebagian: B 4192 K..).\n"
@@ -949,7 +947,7 @@ func _trigger_act5_blackout() -> void:
 	intruder.play_anim("Sneak", 0.15)
 
 	var survival_hint := "55 detik" if evidence_count >= 2 else "65 detik"
-	_push_chat("them", "DIK!! CCTV MATI SEMUA! Mobil patroli lagi ngebut ke Jaya Mart (" + survival_hint + ")! MATIIN HP, JONGKOK & SEMBUNYI SEKARANG!!")
+	_push_chat("them", "DIK!! CCTV MATI SEMUA! Mobil patroli lagi ngebut ke Puni Mart (" + survival_hint + ")! MATIIN HP, JONGKOK & SEMBUNYI SEKARANG!!")
 	hud.show_subtitle("BRAK!! JEGLEK!! Badai & listrik padam! Dia menyusup lewat gudang — SEMBUNYI SEKARANG!", 5.5)
 	hud.set_objective("Babak 5 (Klimaks): Matikan HP, jongkok [C], dan SEMBUNYI sampai patroli polisi tiba!")
 
@@ -1011,7 +1009,7 @@ func _trigger_good_ending() -> void:
 	else:
 		hud.show_ending(
 			"SURVIVOR ENDING — SELAMAT, PELAKU LOLOS",
-			"Kamu selamat hingga mobil patroli tiba di depan Jaya Mart.\n"
+			"Kamu selamat hingga mobil patroli tiba di depan Puni Mart.\n"
 			+ "Namun karena polisi tidak sempat mengepung gang belakang, pria berjaket gelap itu melarikan diri menembus hujan.\n\n"
 			+ "Bukti Terkumpul: %d/4 — Keesokan paginya aku langsung resign dan tidak pernah lagi ambil shift malam." % evidence_count,
 			false,
@@ -1023,7 +1021,7 @@ func _check_home_ready() -> void:
 	if home_took_key:
 		_set_int("home_scooter", true)
 		if home_alarm_off and home_drank_coffee:
-			hud.set_objective("Buka pintu rumah & naik Motor Matic di halaman untuk berangkat ke Jaya Mart [E].")
+			hud.set_objective("Buka pintu rumah & naik Motor Matic di halaman untuk berangkat ke Puni Mart [E].")
 		else:
 			hud.set_objective("Kunci motor sudah diambil! Boleh minum kopi dulu atau langsung keluar naik Motor [E].")
 
@@ -1036,9 +1034,9 @@ func update_episode(delta: float) -> void:
 		world.update_environment(delta, power_on, flicker_active, police_active)
 		# Real-time indoor/outdoor acoustic occlusion based on player room location!
 		var pz: float = player.global_position.z
-		if pz < -6.0 or pz > 6.0:
+		if pz < -6.0 or pz > 6.0 or absf(player.global_position.x) > 5.0:
 			sound.set_acoustic_zone("outdoor")
-		elif pz > 2.2:
+		elif pz > 2.0:
 			sound.set_acoustic_zone("backroom")
 		else:
 			sound.set_acoustic_zone("indoor")
@@ -1053,10 +1051,10 @@ func update_episode(delta: float) -> void:
 		if in_home:
 			hud.set_clock("%02d:%02d WIB  |  RUMAH (SORE CERAH)" % [hh, mm])
 		elif world.time_of_day == "evening":
-			hud.set_clock("%02d:%02d WIB  |  JAYA MART (SENJA)" % [hh, mm])
+			hud.set_clock("%02d:%02d WIB  |  PUNI MART (SENJA)" % [hh, mm])
 		else:
 			var w_tag: String = str({"clear_night": "CERAH", "foggy_wind": "BERKABUT", "drizzle": "GERIMIS", "storm": "BADAI"}.get(world.current_weather, ""))
-			hud.set_clock("%02d:%02d WIB  |  JAYA MART (%s)  |  BUKTI %d/4" % [hh, mm, w_tag, evidence_count])
+			hud.set_clock("%02d:%02d WIB  |  PUNI MART (%s)  |  BUKTI %d/4" % [hh, mm, w_tag, evidence_count])
 
 	if state == "INTRO":
 		var txt := _current_intro_text()

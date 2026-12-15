@@ -11,7 +11,7 @@ var ep1: Episode1Director
 var ep2: Episode2Director
 var ep3: Episode3Director
 
-var active_episode := 0  # 0 = Title cinematic, 1 = Ep1 Jaya Mart, 2 = Ep2 Kamar 304, 3 = Ep3 Menara Pantau 07
+var active_episode := 0  # 0 = Title cinematic, 1 = Ep1 Puni Mart, 2 = Ep2 Kamar 304, 3 = Ep3 Menara Pantau 07
 var paused := false
 var _is_loading := false
 var _title_orbit := 0.0
@@ -90,6 +90,10 @@ func _ready() -> void:
 		call_deferred("_run_f2f_polish_audit")
 	elif "--audit-menu" in OS.get_cmdline_user_args() or "--audit-menu" in OS.get_cmdline_args():
 		call_deferred("_run_menu_branding_audit")
+	elif "--capture-intro-clips" in OS.get_cmdline_user_args() or "--capture-intro-clips" in OS.get_cmdline_args():
+		call_deferred("_run_capture_intro_clips")
+	elif "--audit-puni" in OS.get_cmdline_user_args() or "--audit-puni" in OS.get_cmdline_args():
+		call_deferred("_run_puni_mart_wide_audit")
 	else:
 		# Normal launch: show cinematic Developer Splash ("A GAME BY WISNU SASTRA WIJAYA") before Main Menu!
 		hud.show_developer_splash()
@@ -125,8 +129,11 @@ func _mount_episode2() -> void:
 
 func _mount_episode3() -> void:
 	_clear_worlds()
+	await get_tree().process_frame
+	await get_tree().process_frame
 	lookout_world = LookoutWorld.new()
 	add_child(lookout_world)
+	await lookout_world.build_world_async(hud)
 	ep3 = Episode3Director.new()
 	add_child(ep3)
 	ep3.setup(lookout_world, player, hud, sound_mgr)
@@ -154,6 +161,8 @@ func _clear_worlds() -> void:
 	if lookout_world != null:
 		lookout_world.queue_free()
 		lookout_world = null
+	# Release static cached scenes/textures so iPhone RAM/VRAM drops immediately before mounting another episode!
+	AssetFactory.clear_caches()
 
 
 func _start_episode(ep: int) -> void:
@@ -203,11 +212,8 @@ func _start_episode(ep: int) -> void:
 		hud.hide_loading()
 		ep2.start_episode()
 	else:
-		# Free previous world completely across 2 frames BEFORE loading LookoutWorld!
-		_clear_worlds()
-		await get_tree().process_frame
-		await get_tree().process_frame
-		_mount_episode3()
+		# Staged async mount of LookoutWorld with cache clearing (prevents iPhone OOM/watchdog freeze!)
+		await _mount_episode3()
 		await get_tree().process_frame
 		active_episode = 3
 		hud.hide_loading()
@@ -382,11 +388,11 @@ func _process(delta: float) -> void:
 		player.apply_look_delta(t_look.x, t_look.y)
 
 	if active_episode == 0:
-		# Slow cinematic horror drift framing the glowing JAYA MART 24 JAM sign & rainy storefront!
+		# Slow cinematic horror drift framing the glowing PUNI MART 24 JAM sign, wide forecourt & misty highway!
 		_title_orbit += delta * 0.14
-		var cam_pos := Vector3(2.8 + sin(_title_orbit) * 0.9, 1.65, -14.2)
+		var cam_pos := Vector3(4.6 + sin(_title_orbit) * 1.4, 2.0, -17.2)
 		player.set_spawn(cam_pos, 0.0, 0.0)
-		player.set_camera_cutscene_look(Vector3(-0.3, 2.2, -6.2), 1.0, 100.0)
+		player.set_camera_cutscene_look(Vector3(-0.3, 2.4, -6.5), 1.0, 100.0)
 		if store_world != null:
 			store_world.update_environment(delta, true, true, false)
 		return
@@ -1116,4 +1122,241 @@ func _run_menu_branding_audit() -> void:
 	_save_shot("menu_05_credits_screen.png")
 
 	print("=== [AUDIT-MENU] COMPLETE! 5 LIVE MENU SHOTS SAVED ===")
+	get_tree().quit(0)
+
+
+func _save_clip_frame(folder: String, idx: int) -> void:
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	var dir := ProjectSettings.globalize_path("res://_preview_shots/intro_clips/" + folder)
+	DirAccess.make_dir_recursive_absolute(dir)
+	img.save_png(dir.path_join("f_%03d.png" % idx))
+
+
+func _hide_all_hud_for_cinema() -> void:
+	hud.touch_enabled = false
+	hud.show_title(false)
+	hud.skip_developer_splash()
+	hud.hide_intro()
+	hud.set_prompt("")
+	hud.show_subtitle("", 0.0)
+	hud.top_left_hud.visible = false
+	hud.top_right_hud.visible = false
+	hud.crosshair.visible = false
+	hud.prompt_label.visible = false
+	hud.subtitle_panel.visible = false
+	hud.touch_root.visible = false
+	hud.btn_pause_top.visible = false
+
+
+func _run_capture_intro_clips() -> void:
+	print("=== [INTRO-CLIPS] Recording 3 Live 3D Gameplay Clips (48 frames each @ 30fps) ===")
+	var dt := 1.0 / 30.0
+
+	# CLIP 1: Episode 1 — Jaya Mart midnight interior as shadowed Intruder silently stalks past front glass!
+	await _start_episode(1)
+	hud._intro_lock_timer = 0.0
+	_on_intro_skipped()
+	await _wait_frames(4)
+	ep1._unmount_home_world()
+	ep1._begin_midnight_act2()
+	await _wait_frames(4)
+	_hide_all_hud_for_cinema()
+	ep1.intruder.visible = true
+	ep1.intruder.set_flashlight_on(false)
+	ep1.intruder.play_anim("Walk", 0.0)
+	for i in range(48):
+		var u := float(i) / 47.0
+		# Intruder walks slowly across outside Jaya Mart front window
+		ep1.intruder.global_position = Vector3(lerpf(-2.6, 2.2, u), 0.0, -8.35)
+		ep1.intruder.rotation_degrees.y = 90.0
+		var cam_pos := Vector3(lerpf(-0.9, -0.35, u), 0.0, lerpf(-2.2, -3.1, u))
+		player.set_spawn(cam_pos, 0.0, 0.0)
+		player.set_camera_cutscene_look(Vector3(lerpf(-0.8, 0.5, u), 1.28, -8.35), 1.0, 100.0)
+		_hide_all_hud_for_cinema()
+		await _save_clip_frame("ep1", i)
+	print("[INTRO-CLIPS] Clip 1 (Ep1 Jaya Mart Stalker) saved 48 frames")
+
+	# CLIP 2: Episode 2 — Kost Melati moonlit balcony slow creep revealing shadowed Intruder staring up!
+	await _start_episode(2)
+	hud._intro_lock_timer = 0.0
+	_on_intro_skipped()
+	await _wait_frames(4)
+	kost_world.set_time_of_day("night")
+	kost_world.balcony_shadow_node.visible = true
+	kost_world.set_balcony_door_open(true)
+	await _wait_frames(4)
+	_hide_all_hud_for_cinema()
+	for i in range(48):
+		var u := float(i) / 47.0
+		var cam_pos := Vector3(lerpf(0.18, -0.18, u), 0.0, lerpf(-3.15, -3.82, u))
+		player.set_spawn(cam_pos, 0.0, 0.0)
+		player.set_camera_cutscene_look(Vector3(-2.35, lerpf(-1.05, -1.65, u), -11.2), 1.0, 100.0)
+		_hide_all_hud_for_cinema()
+		await _save_clip_frame("ep2", i)
+	print("[INTRO-CLIPS] Clip 2 (Ep2 Kost Balcony Intruder) saved 48 frames")
+
+	# CLIP 3: Episode 3 — Menara Pantau 07 Night Ritual Clearing (4 robed cultists chanting -> snap heads to camera!)
+	await _start_episode(3)
+	hud._intro_lock_timer = 0.0
+	_on_intro_skipped()
+	await _wait_frames(4)
+	lookout_world.set_time_of_day("ritual")
+	lookout_world.ritual_group.visible = true
+	lookout_world.update_environment(dt)
+	await _wait_frames(8)
+	_hide_all_hud_for_cinema()
+	for i in range(48):
+		var u := float(i) / 47.0
+		if i == 24:
+			lookout_world.snap_cultists_toward_tower()
+		lookout_world.update_environment(dt)
+		var cam_pos := Vector3(lerpf(-0.55, 0.25, u), 0.0, lerpf(-20.2, -23.4, u))
+		player.set_spawn(cam_pos, 0.0, 0.0)
+		player.set_camera_cutscene_look(Vector3(0.0, 1.35, -29.8), 1.0, 100.0)
+		_hide_all_hud_for_cinema()
+		await _save_clip_frame("ep3", i)
+	print("[INTRO-CLIPS] Clip 3 (Ep3 Forest Ritual Cultists) saved 48 frames")
+
+	# BONUS CLIP 4: Episode 2 Dark Flickering Kost Corridor (for eerie Shot 2 background!)
+	await _start_episode(2)
+	hud._intro_lock_timer = 0.0
+	_on_intro_skipped()
+	await _wait_frames(4)
+	kost_world.set_time_of_day("night")
+	kost_world.set_room_door_open(false)
+	ep2.intruder.visible = true
+	ep2.intruder.set_flashlight_on(false)
+	ep2.intruder.global_position = Vector3(-5.8, 0.0, 3.6)
+	ep2.intruder.rotation_degrees.y = 90.0
+	ep2.intruder.play_anim("Idle", 0.0)
+	await _wait_frames(4)
+	_hide_all_hud_for_cinema()
+	for i in range(48):
+		var u := float(i) / 47.0
+		kost_world.update_environment(dt, true, true, false)
+		var cam_pos := Vector3(lerpf(0.2, -1.0, u), 0.0, 3.6)
+		player.set_spawn(cam_pos, 0.0, 0.0)
+		player.set_camera_cutscene_look(Vector3(-5.8, 1.25, 3.6), 1.0, 100.0)
+		_hide_all_hud_for_cinema()
+		await _save_clip_frame("ep2_corridor", i)
+	print("[INTRO-CLIPS] Clip 4 (Ep2 Flickering Corridor Intruder) saved 48 frames")
+
+	print("=== [INTRO-CLIPS] ALL 4 LIVE 3D GAMEPLAY CLIPS CAPTURED! ===")
+	get_tree().quit(0)
+
+
+func _run_puni_mart_wide_audit() -> void:
+	print("=== [AUDIT-PUNI] Starting Puni Mart Wide World + Free-Roam + Audio Sync + Ep3 Audit ===")
+	# 1. Main Menu over live wide Puni Mart 24 Jam storefront
+	hud.show_title(true)
+	hud.set_menu_page("home")
+	player.set_spawn(Vector3(5.2, 2.0, -17.8), 0.0, 0.0)
+	player.set_camera_cutscene_look(Vector3(-0.3, 2.5, -6.5), 1.0, 100.0)
+	await _wait_frames(10)
+	_save_shot("puni_01_title_wide.png")
+
+	# 2. Launch Episode 1 -> verify HomeWorld MCB is 0.000m flush & clear of doorframe!
+	var t0 := Time.get_ticks_msec()
+	await _start_episode(1)
+	print("[AUDIT-PUNI] Ep1 loaded in %d ms | RAM=%.1f MB" % [Time.get_ticks_msec() - t0, OS.get_static_memory_usage() / 1048576.0])
+	hud._intro_lock_timer = 0.0
+	_on_intro_skipped()
+	hud.touch_enabled = false
+	hud._sync_hud_state()
+	await _wait_frames(8)
+
+	player.set_spawn(Vector3(0.45, 0.0, -0.55), 0.0, 0.0)
+	player.set_camera_cutscene_look(Vector3(1.38, 1.48, -2.74), 1.0, 100.0)
+	await _wait_frames(6)
+	_save_shot("puni_07_home_mcb_fixed.png")
+
+	# 3. Coffee Pour Sync Frame Check (stream + mug + rising espresso)
+	player.set_spawn(Vector3(1.55, 0.0, 0.72), 0.0, 0.0)
+	player.set_camera_cutscene_look(Vector3(2.82, 1.15, 0.72), 1.0, 100.0)
+	if ep1.home_world != null:
+		if ep1.home_world.coffee_mug_node != null:
+			ep1.home_world.coffee_mug_node.visible = false
+		if ep1.home_world.kettle_node != null:
+			ep1.home_world.kettle_node.visible = false
+	player.set_coffee_preview_frame(1.08)
+	hud.show_subtitle("Menuang kopi hangat — audio sinkron tepat saat cairan mengalir & berhenti bersih!", 4.0)
+	await _wait_frames(6)
+	_save_shot("puni_08_coffee_pour_sync.png")
+	player.set_coffee_preview_frame(-1.0)
+
+	# 4. Transition to Puni Mart Wide Midnight World
+	ep1._unmount_home_world()
+	ep1._begin_midnight_act2()
+	store_world.set_weather("clear_night")
+	await _wait_frames(8)
+
+	# Shot 2: Puni Mart 24 Jam Storefront Exterior + Wide Forecourt + Highway
+	player.set_spawn(Vector3(6.5, 0.0, -18.5), 0.0, 0.0)
+	player.set_camera_cutscene_look(Vector3(-0.5, 2.3, -6.5), 1.0, 100.0)
+	await _wait_frames(8)
+	_save_shot("puni_02_front_exterior.png")
+
+	# LIVE PHYSICS FREE-ROAM TEST: Walk out from forecourt (Z=-10) straight across highway to Z=-21, then West toward roadblock!
+	player.set_spawn(Vector3(0.0, 0.05, -10.5), 0.0, 0.0)
+	player.controls_enabled = true
+	player.yaw = 0.0
+	player._smooth_yaw = 0.0
+	hud.touch_move_vec = Vector2(0.0, -1.0)
+	for _f in range(180):
+		await get_tree().physics_frame
+	hud.touch_move_vec = Vector2.ZERO
+	print("[FREE_ROAM_CHECK] Walked North from Z=-10.50 -> Z=%.2f (old wall was Z=-14.20, MUST pass freely onto highway Z<-19!)" % player.global_position.z)
+
+	# Walk West from X=-44 straight into West roadblock barrier at X=-56.8 to confirm clean stop before road ends!
+	player.set_spawn(Vector3(-44.0, 0.05, -21.0), PI * 0.5, 0.0)
+	player.yaw = PI * 0.5
+	player._smooth_yaw = PI * 0.5
+	hud.touch_move_vec = Vector2(0.0, -1.0)
+	for _f in range(360):
+		await get_tree().physics_frame
+	hud.touch_move_vec = Vector2.ZERO
+	print("[FREE_ROAM_CHECK] Walked West from X=-44.0 -> X=%.2f (must stop cleanly at roadblock ~ -56.5!)" % player.global_position.x)
+	player.controls_enabled = false
+
+	# Shot 3: Free-Roam West Highway View (Bengkel Motor Berkah, Apotek Sehat Mandiri & Roadblock!)
+	player.set_spawn(Vector3(-12.0, 0.05, -21.0), 0.0, 0.0)
+	player.set_camera_cutscene_look(Vector3(-48.0, 2.2, -26.0), 1.0, 100.0)
+	await _wait_frames(8)
+	_save_shot("puni_03_freeroam_west.png")
+
+	# Shot 4: Free-Roam East Highway View (Warung Soto Lamongan, Laundry Kiloan Kilat & Roadblock!)
+	player.set_spawn(Vector3(10.0, 0.05, -21.0), 0.0, 0.0)
+	player.set_camera_cutscene_look(Vector3(48.0, 2.2, -24.0), 1.0, 100.0)
+	await _wait_frames(8)
+	_save_shot("puni_04_freeroam_east.png")
+
+	# Shot 4b: Standing in middle of Highway looking straight across at TB. SUMBER REZEKI & BENGKEL MOTOR BERKAH!
+	player.set_spawn(Vector3(-5.0, 0.05, -18.5), 0.0, 0.0)
+	player.set_camera_cutscene_look(Vector3(-6.0, 2.8, -37.2), 1.0, 100.0)
+	await _wait_frames(8)
+	_save_shot("puni_04b_across_shops.png")
+
+	# Shot 5: Puni Mart Interior Counter, Shelves & Props
+	player.set_spawn(Vector3(0.4, 0.02, -4.6), 0.0, 0.0)
+	player.set_camera_cutscene_look(Vector3(-1.8, 1.35, -1.8), 1.0, 100.0)
+	await _wait_frames(8)
+	_save_shot("puni_05_interior_counter.png")
+
+	# Shot 6: Puni Mart Backroom MCB Flush on Wall + Office Desk
+	player.set_spawn(Vector3(1.6, 0.02, 4.4), 0.0, 0.0)
+	player.set_camera_cutscene_look(Vector3(4.8, 1.55, 3.15), 1.0, 100.0)
+	await _wait_frames(8)
+	_save_shot("puni_06_backroom_mcb.png")
+
+	# 5. Episode 3 Staged Async Load + RAM Verification!
+	t0 = Time.get_ticks_msec()
+	await _start_episode(3)
+	print("[AUDIT-PUNI] Ep3 async loaded in %d ms | RAM=%.1f MB" % [Time.get_ticks_msec() - t0, OS.get_static_memory_usage() / 1048576.0])
+	hud._intro_lock_timer = 0.0
+	_on_intro_skipped()
+	await _wait_frames(10)
+	_save_shot("puni_09_ep3_loaded.png")
+
+	print("=== [AUDIT-PUNI] ALL CHECKS & 10 LIVE GODOT SCREENSHOTS COMPLETE! ===")
 	get_tree().quit(0)

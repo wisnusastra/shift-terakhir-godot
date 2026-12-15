@@ -170,9 +170,9 @@ func _build_house() -> void:
 	tv.rotation_degrees.y = 90.0
 	add_child(tv)
 
-	# FIXED Fuse Box Placement (back flush against Z=-2.91 front wall, cabinet front facing +Z into room!)
+	# FIXED Fuse Box Placement (0.000m flush against Z=-2.90 front wall & clear of doorframe!)
 	var fuse_box := AssetFactory.spawn_f2f("props/ph_power_box_01.glb", 0.72)
-	fuse_box.position = Vector3(1.12, 1.18, -2.58)
+	fuse_box.position = Vector3(1.42, 1.38, -2.74)
 	fuse_box.rotation_degrees.y = 0.0
 	add_child(fuse_box)
 

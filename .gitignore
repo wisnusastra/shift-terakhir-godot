@@ -2,6 +2,10 @@
 .godot/
 _preview_shots/
 raw_textures/
+blender_worlds/
+assets/textures/pbr_f2f/
+assets/worlds/ep1_puni_mart_world_*
+assets/worlds/*.import
 ios-export/
 ios-build/
 ios-ipa/

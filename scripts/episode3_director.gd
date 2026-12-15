@@ -295,7 +295,6 @@ func trigger_interact() -> void:
 	match id:
 		"warung_coffee":
 			_set_int("warung_coffee", false)
-			sound.play_2d("sfx_coffee_pour", -2.0)
 			player.play_coffee_sequence()
 			hud.show_subtitle("Menuang kopi tubruk hangat... Penjaga warung tadi berbisik soal 2 pendaki yang belum turun dari Sektor Utara.", 5.6)
 			hud.set_objective("Prolog: Naik Mobil 4x4 Ranger di depan warung & berkendara ke Pos Gerbang Selatan [E].")

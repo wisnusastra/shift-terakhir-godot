@@ -23,6 +23,14 @@ static var _filtered_mat_cache: Dictionary = {}
 static var _psx_char_mesh_cache: Dictionary = {}
 
 
+static func clear_caches() -> void:
+	_tex_cache.clear()
+	_mat_cache.clear()
+	_scene_cache.clear()
+	_filtered_mat_cache.clear()
+	_psx_char_mesh_cache.clear()
+
+
 static func _load_scene_cached(full_path: String) -> PackedScene:
 	if _scene_cache.has(full_path):
 		return _scene_cache[full_path]
@@ -405,7 +413,6 @@ static func spawn_psx_prop(filename: String, uniform_scale := 1.0, keep_lod_name
 			if keep_lod_name != "" and mi.name.contains("LOD"):
 				if mi.name != keep_lod_name:
 					mi.visible = false
-					mi.queue_free()
 					continue
 				else:
 					mi.position = Vector3.ZERO

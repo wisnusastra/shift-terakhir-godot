@@ -40,20 +40,43 @@ var stalker_torch_enabled := true
 var _flicker_t := 0.0
 var _power_on := true
 var _time_mode := "dusk"
+var _is_built := false
 
 
 func _ready() -> void:
+	pass
+
+
+func build_world_async(hud: HudManager = null) -> void:
+	if _is_built:
+		return
+	_is_built = true
 	_build_environment()
+	if hud != null:
+		hud.show_loading("● MEMUAT HUTAN GUNUNG RANGGA (1/5)...")
+	await get_tree().process_frame
 	_build_forest_terrain_and_woods()
+	if hud != null:
+		hud.show_loading("● MEMUAT WARUNG & POS GERBANG (2/5)...")
+	await get_tree().process_frame
 	_build_roadside_warung()
 	_build_gatehouse_south()
+	if hud != null:
+		hud.show_loading("● MEMBANGUN MENARA PANTAU 07 (3/5)...")
+	await get_tree().process_frame
 	_build_generator_shed()
 	_build_fire_lookout_tower()
+	if hud != null:
+		hud.show_loading("● MEMUAT SEKTOR UTARA & ALTAR (4/5)...")
+	await get_tree().process_frame
 	_build_skull_omen()
 	_build_abandoned_camp_north()
 	_build_ritual_clearing_north()
 	_build_stalker_cultist()
 	set_time_of_day("dusk")
+	if hud != null:
+		hud.show_loading("● MENYIAPKAN RADIO VHF (5/5)...")
+	await get_tree().process_frame
 
 
 func _build_environment() -> void:
@@ -247,10 +270,12 @@ func _add_glb_multimesh(rel_path: String, transforms: Array[Transform3D], use_ps
 		for idx in range(transforms.size()):
 			mm.set_instance_transform(idx, transforms[idx] * local_xf)
 		mmi.multimesh = mm
+		# Disable shadow casting on instanced forest foliage so iOS Metal never stalls on 200k+ shadow triangles!
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mi.material_override != null:
 			mmi.material_override = mi.material_override
 		add_child(mmi)
-	proto.free()
+	proto.queue_free()
 
 
 func _collect_visible_meshes(node: Node, parent_xf: Transform3D, out: Array[Dictionary]) -> void:

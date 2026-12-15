@@ -27,9 +27,13 @@ var trash_bag_vm: Node3D
 var _chore_type := ""
 var _chore_t := -1.0
 var _chore_dur := 1.0
+var _chore_click_played := false
 var _coffee_anim_t := -1.0
-var _coffee_anim_dur := 3.5
+var _coffee_anim_dur := 3.35
+var _coffee_pour_started := false
 var _coffee_done_cb: Callable
+var _coffee_audio: AudioStreamPlayer
+var _chore_audio: AudioStreamPlayer
 var _binocs_zoom := false
 var flashlight_spot: SpotLight3D
 var flash_strobe: OmniLight3D
@@ -313,6 +317,23 @@ func _ready() -> void:
 	flash_strobe.position = Vector3(0.0, 0.0, -0.45)
 	camera.add_child(flash_strobe)
 
+	# Dedicated local audio players for frame-accurate coffee pouring & lock click sync (ZERO trailing audio!)
+	_coffee_audio = AudioStreamPlayer.new()
+	_coffee_audio.bus = "RoomSFX"
+	if ResourceLoader.exists("res://assets/audio_cc0/sfx_coffee_pour.mp3"):
+		_coffee_audio.stream = load("res://assets/audio_cc0/sfx_coffee_pour.mp3")
+	elif ResourceLoader.exists("res://assets/audio/sfx_coffee_pour.wav"):
+		_coffee_audio.stream = load("res://assets/audio/sfx_coffee_pour.wav")
+	add_child(_coffee_audio)
+
+	_chore_audio = AudioStreamPlayer.new()
+	_chore_audio.bus = "RoomSFX"
+	if ResourceLoader.exists("res://assets/audio_cc0/sfx_interact_click.mp3"):
+		_chore_audio.stream = load("res://assets/audio_cc0/sfx_interact_click.mp3")
+	elif ResourceLoader.exists("res://assets/audio/sfx_interact_click.wav"):
+		_chore_audio.stream = load("res://assets/audio/sfx_interact_click.wav")
+	add_child(_chore_audio)
+
 
 func set_spawn(pos: Vector3, start_yaw: float, start_pitch := -0.04) -> void:
 	active_hiding_spot = {}
@@ -327,6 +348,8 @@ func set_spawn(pos: Vector3, start_yaw: float, start_pitch := -0.04) -> void:
 	_smooth_pitch = start_pitch
 	_eye_height = 1.62
 	_binocs_zoom = false
+	if _coffee_audio != null and _coffee_audio.playing:
+		_coffee_audio.stop()
 	if walkie_viewmodel != null:
 		walkie_viewmodel.visible = false
 	if binocs_viewmodel != null:
@@ -360,7 +383,8 @@ func set_trash_bag_visible(on: bool) -> void:
 func play_key_unlock_sequence() -> void:
 	_chore_type = "key"
 	_chore_t = 0.0
-	_chore_dur = 1.05
+	_chore_dur = 1.18
+	_chore_click_played = false
 	if key_vm != null:
 		key_vm.visible = true
 	if scan_item_vm != null:
@@ -410,11 +434,42 @@ func _update_chore_anim(delta: float) -> void:
 		return
 
 	if _chore_type == "key" and key_vm != null:
-		# Raise brass key -> insert forward -> twist 90 deg -> pull back
-		var raise := sin(minf(1.0, u * 1.15) * PI)
-		var twist := smoothstep(0.32, 0.72, u) * 95.0
-		key_vm.position = Vector3(0.08, lerpf(-0.34, -0.08, raise), lerpf(-0.26, -0.44, raise))
-		key_vm.rotation_degrees = Vector3(14.0, -90.0, twist)
+		# Smooth 4-stage tactile wrist motion: raise -> push into cylinder -> crisp 90 deg twist + mechanical bolt click -> withdraw!
+		var t := _chore_t
+		var px := 0.06
+		var py := -0.34
+		var pz := -0.25
+		var twist := 0.0
+		if t < 0.28:
+			var a := smoothstep(0.0, 1.0, t / 0.28)
+			px = lerpf(0.14, 0.05, a)
+			py = lerpf(-0.36, -0.10, a)
+			pz = lerpf(-0.24, -0.34, a)
+		elif t < 0.46:
+			var a := smoothstep(0.0, 1.0, (t - 0.28) / 0.18)
+			px = 0.05
+			py = -0.10
+			pz = lerpf(-0.34, -0.45, a)
+		elif t < 0.80:
+			var a := smoothstep(0.0, 1.0, (t - 0.46) / 0.34)
+			px = 0.05
+			py = -0.10 + sin(a * PI) * 0.006
+			pz = -0.45
+			twist = lerpf(0.0, 92.0, a)
+			if not _chore_click_played and t >= 0.56:
+				_chore_click_played = true
+				if _chore_audio != null and _chore_audio.stream != null:
+					_chore_audio.volume_db = -3.0
+					_chore_audio.pitch_scale = 0.82
+					_chore_audio.play()
+		else:
+			var a := smoothstep(0.0, 1.0, (t - 0.80) / 0.38)
+			px = lerpf(0.05, 0.16, a)
+			py = lerpf(-0.10, -0.38, a)
+			pz = lerpf(-0.45, -0.24, a)
+			twist = lerpf(92.0, 45.0, a)
+		key_vm.position = Vector3(px, py, pz)
+		key_vm.rotation_degrees = Vector3(8.0, -90.0, twist)
 	elif _chore_type == "scan" and scan_item_vm != null:
 		# Cashier right-to-left barcode swipe past scanner!
 		var arc := sin(u * PI)
@@ -430,8 +485,11 @@ func _update_chore_anim(delta: float) -> void:
 
 func play_coffee_sequence(on_done := Callable()) -> void:
 	_coffee_anim_t = 0.0
-	_coffee_anim_dur = 3.45
+	_coffee_anim_dur = 3.35
+	_coffee_pour_started = false
 	_coffee_done_cb = on_done
+	if _coffee_audio != null and _coffee_audio.playing:
+		_coffee_audio.stop()
 	if coffee_rig != null:
 		coffee_rig.visible = true
 	_update_coffee_anim(0.0)
@@ -439,6 +497,9 @@ func play_coffee_sequence(on_done := Callable()) -> void:
 
 func set_coffee_preview_frame(t: float) -> void:
 	_coffee_anim_t = t
+	_coffee_pour_started = true
+	if _coffee_audio != null and _coffee_audio.playing:
+		_coffee_audio.stop()
 	if coffee_rig != null:
 		coffee_rig.visible = (t >= 0.0)
 	if t >= 0.0:
@@ -452,6 +513,9 @@ func _update_coffee_anim(delta: float) -> void:
 	var t := _coffee_anim_t
 	if t >= _coffee_anim_dur:
 		_coffee_anim_t = -1.0
+		_coffee_pour_started = false
+		if _coffee_audio != null and _coffee_audio.playing:
+			_coffee_audio.stop()
 		coffee_rig.visible = false
 		if coffee_stream_vm != null:
 			coffee_stream_vm.visible = false
@@ -461,65 +525,89 @@ func _update_coffee_anim(delta: float) -> void:
 			cb.call()
 		return
 
-	# Phase 1 (0.00..0.55s): Raise mug & kettle smoothly into view (Y=0 points spout LEFT directly toward mug!)
-	if t < 0.55:
-		var u := smoothstep(0.0, 1.0, t / 0.55)
-		coffee_mug_vm.position = Vector3(-0.14, lerpf(-0.46, -0.23, u), -0.38)
-		coffee_mug_vm.rotation_degrees = Vector3(6.0, 24.0, 0.0)
-		coffee_kettle_vm.position = Vector3(lerpf(0.38, 0.09, u), lerpf(-0.38, -0.05, u), -0.39)
-		coffee_kettle_vm.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+	# Phase 1 (0.00..0.52s): Smooth ease-out lift of mug & kettle into natural framing (silent before pour!)
+	if t < 0.52:
+		var u := smoothstep(0.0, 1.0, t / 0.52)
+		coffee_mug_vm.position = Vector3(lerpf(-0.22, -0.14, u), lerpf(-0.46, -0.23, u), -0.38)
+		coffee_mug_vm.rotation_degrees = Vector3(lerpf(12.0, 6.0, u), 24.0, 0.0)
+		coffee_kettle_vm.position = Vector3(lerpf(0.38, 0.085, u), lerpf(-0.38, -0.055, u), -0.39)
+		coffee_kettle_vm.rotation_degrees = Vector3(0.0, 0.0, lerpf(-8.0, 0.0, u))
 		coffee_stream_vm.visible = false
-		coffee_liquid_vm.position.y = 0.02
-	# Phase 2 (0.55..1.85s): Tilt kettle spout down toward mug & pour hot dark coffee stream while liquid rises!
-	elif t < 1.85:
-		var u := (t - 0.55) / 1.30
-		var pour_env := clampf(u * 3.5, 0.0, 1.0) * clampf((1.0 - u) * 3.8, 0.0, 1.0)
+		coffee_liquid_vm.position.y = 0.022
+		if coffee_foam_vm != null:
+			coffee_foam_vm.visible = false
+	# Phase 2 (0.52..1.72s): Tilt kettle smoothly, pour espresso stream & sync audio 1:1 to pouring duration!
+	elif t < 1.72:
+		var u := (t - 0.52) / 1.20
+		var tilt_in := smoothstep(0.0, 0.24, u)
+		var tilt_out := 1.0 - smoothstep(0.76, 1.0, u)
+		var pour_env := tilt_in * tilt_out
 		coffee_mug_vm.position = Vector3(-0.14, -0.23, -0.38)
 		coffee_mug_vm.rotation_degrees = Vector3(6.0, 24.0, 0.0)
-		coffee_kettle_vm.position = Vector3(0.055, -0.055 + pour_env * 0.015, -0.38)
-		# Y=0 points spout LEFT (-X) directly over mug; +Z roll tilts spout cleanly downward into mug!
+		coffee_kettle_vm.position = Vector3(lerpf(0.085, 0.052, pour_env), -0.055 + pour_env * 0.016, -0.38)
 		coffee_kettle_vm.rotation_degrees = Vector3(0.0, 0.0, lerpf(0.0, 42.0, pour_env))
-		var pouring := u > 0.14 and u < 0.86
+		var pouring := u > 0.12 and u < 0.86
 		coffee_stream_vm.visible = pouring
 		if pouring:
 			coffee_stream_vm.position = Vector3(-0.122, -0.092, -0.38)
 			coffee_stream_vm.rotation_degrees = Vector3(0.0, 0.0, -10.0)
-			coffee_stream_vm.scale = Vector3(0.88 + sin(t * 42.0) * 0.14, 1.08, 0.88 + cos(t * 36.0) * 0.14)
-		coffee_liquid_vm.position.y = lerpf(0.042, 0.088, clampf(u, 0.0, 1.0))
+			var stream_thin := clampf(pour_env * 1.25, 0.25, 1.0)
+			coffee_stream_vm.scale = Vector3((0.88 + sin(t * 42.0) * 0.12) * stream_thin, 1.08, (0.88 + cos(t * 36.0) * 0.12) * stream_thin)
+			# Start pour audio on the EXACT frame the liquid stream begins!
+			if not _coffee_pour_started and _coffee_audio != null and _coffee_audio.stream != null:
+				_coffee_pour_started = true
+				_coffee_audio.volume_db = -8.0
+				_coffee_audio.pitch_scale = 1.02
+				_coffee_audio.play(0.0)
+			elif _coffee_audio != null and _coffee_audio.playing:
+				# Smooth volume envelope matching liquid flow, fading out cleanly before stream ends!
+				var vol_env := smoothstep(0.12, 0.22, u) * (1.0 - smoothstep(0.74, 0.86, u))
+				_coffee_audio.volume_db = lerpf(-32.0, -2.5, vol_env)
+		else:
+			if _coffee_audio != null and _coffee_audio.playing and u >= 0.86:
+				_coffee_audio.stop()
+		var fill_u := smoothstep(0.12, 0.86, u)
+		coffee_liquid_vm.position.y = lerpf(0.028, 0.088, fill_u)
 		if coffee_foam_vm != null:
-			coffee_foam_vm.visible = u > 0.15
+			coffee_foam_vm.visible = u > 0.16
 			coffee_foam_vm.rotation.y = t * 1.4
 		for si in range(coffee_steam_puffs.size()):
 			var puff := coffee_steam_puffs[si]
-			puff.visible = u > 0.22
+			puff.visible = u > 0.24
 			var ph := fmod(t * 0.9 + float(si) * 0.33, 1.0)
 			puff.position = Vector3(sin(t * 3.0 + float(si) * 2.1) * 0.014, 0.095 + ph * 0.10, cos(t * 2.5 + float(si)) * 0.010)
 			var sc := lerpf(0.7, 1.8, ph)
 			puff.scale = Vector3(sc, sc * 0.85, sc)
-	# Phase 3 (1.85..2.95s): Lower kettle offscreen & lift steaming mug to mouth for a sip!
-	elif t < 2.95:
-		var u := (t - 1.85) / 1.10
-		var k_out := smoothstep(0.0, 1.0, clampf(u * 2.2, 0.0, 1.0))
-		coffee_kettle_vm.position = Vector3(lerpf(0.075, 0.48, k_out), lerpf(-0.045, -0.45, k_out), -0.38)
+	# Phase 3 (1.72..2.85s): Lower kettle smoothly away & raise steaming mug cleanly to mouth for a warm sip!
+	elif t < 2.85:
+		if _coffee_audio != null and _coffee_audio.playing:
+			_coffee_audio.stop()
+		var u := (t - 1.72) / 1.13
+		var k_out := smoothstep(0.0, 1.0, clampf(u * 2.4, 0.0, 1.0))
+		coffee_kettle_vm.position = Vector3(lerpf(0.085, 0.48, k_out), lerpf(-0.055, -0.45, k_out), -0.38)
 		coffee_kettle_vm.rotation_degrees = Vector3(0.0, 0.0, 0.0)
 		coffee_stream_vm.visible = false
-		var sip := sin(u * PI)
-		coffee_mug_vm.position = Vector3(lerpf(-0.14, -0.02, sip), lerpf(-0.23, -0.09, sip), lerpf(-0.38, -0.25, sip))
-		coffee_mug_vm.rotation_degrees = Vector3(lerpf(6.0, 28.0, sip), 24.0, lerpf(0.0, -8.0, sip))
-		coffee_liquid_vm.position.y = 0.082
+		var sip_in := smoothstep(0.0, 0.38, u)
+		var sip_out := 1.0 - smoothstep(0.68, 1.0, u)
+		var sip := sip_in * sip_out
+		coffee_mug_vm.position = Vector3(lerpf(-0.14, -0.02, sip), lerpf(-0.23, -0.085, sip), lerpf(-0.38, -0.24, sip))
+		coffee_mug_vm.rotation_degrees = Vector3(lerpf(6.0, 26.0, sip), 24.0, lerpf(0.0, -7.0, sip))
+		coffee_liquid_vm.position.y = lerpf(0.088, 0.072, smoothstep(0.38, 0.72, u))
 		for si in range(coffee_steam_puffs.size()):
 			var puff := coffee_steam_puffs[si]
 			puff.visible = true
 			var ph := fmod(t * 0.9 + float(si) * 0.33, 1.0)
 			puff.position = Vector3(sin(t * 3.0 + float(si)) * 0.012, 0.095 + ph * 0.09, 0.0)
-	# Phase 4 (2.95..3.45s): Lower mug smoothly away!
+	# Phase 4 (2.85..3.35s): Lower mug smoothly away!
 	else:
-		var u := smoothstep(0.0, 1.0, (t - 2.95) / 0.50)
+		if _coffee_audio != null and _coffee_audio.playing:
+			_coffee_audio.stop()
+		var u := smoothstep(0.0, 1.0, (t - 2.85) / 0.50)
 		coffee_kettle_vm.position = Vector3(0.48, -0.45, -0.38)
 		coffee_stream_vm.visible = false
 		for puff in coffee_steam_puffs:
 			puff.visible = false
-		coffee_mug_vm.position = Vector3(-0.14, lerpf(-0.23, -0.52, u), -0.38)
+		coffee_mug_vm.position = Vector3(lerpf(-0.14, -0.22, u), lerpf(-0.23, -0.52, u), -0.38)
 		coffee_mug_vm.rotation_degrees = Vector3(6.0, 24.0, 0.0)
 
 

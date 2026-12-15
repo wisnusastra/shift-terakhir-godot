@@ -404,7 +404,6 @@ func trigger_interact() -> void:
 			_set_int("ep2_tea", false)
 			if world.coffee_mug_node != null:
 				world.coffee_mug_node.visible = false
-			sound.play_2d("sfx_coffee_pour", -2.0)
 			hud.show_subtitle("Menuang teh hangat ke gelas... Sruput, capek bimbingan agak reda.", 3.6)
 			player.controls_enabled = false
 			player.play_coffee_sequence(func():
